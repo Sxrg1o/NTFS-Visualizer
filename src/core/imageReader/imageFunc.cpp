@@ -1,6 +1,5 @@
 #include "../../include/imageFunc.h"
 #include "../../include/read.h"
-#include "../../include/image.h"
 #include "../../include/data_structures.h"
 #include <iostream>
 #include <iomanip>

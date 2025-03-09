@@ -3,7 +3,6 @@
 #include <memory>
 #include "../include/data_structures.h"
 #include "../include/read.h"
-#include "../include/image.h"
 #include "../include/entryProc.h"
 #include "../include/attrProc.h"
 #include "../include/HexPrinter.h"

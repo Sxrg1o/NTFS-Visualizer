@@ -4,7 +4,6 @@
 //#include <pybind11/pybind11.h>
 #include "data_structures.h"
 #include "read.h"
-#include "image.h"
 #include "entryProc.h"
 #include "clusterProc.h"
 #include <unordered_map>
@@ -41,6 +40,14 @@ std::string get_attr_name(uint32_t);
 std::string get_file_permissions_string(uint32_t);
 void get_attr_def_info();
 void get_volume_info();
+idxRoot_head read_index_root(mftAttr*, uint64_t);
+idxEntry read_index_entry(const std::unique_ptr<Reader>&);
+std::vector<idxEntry> read_index_entries(const std::unique_ptr<Reader>&, const idxNode_head&, uint64_t);
+std::vector<idxEntry> read_index_root_entries(mftAttr*, uint64_t);
+idxRecord_head read_index_record(const std::unique_ptr<Reader>&, const dataAttr&, uint64_t);
+std::vector<idxEntry> read_index_record_entries(const std::unique_ptr<Reader>&, const dataAttr&, uint64_t);
+uint64_t get_child_vcn(const std::unique_ptr<Reader>&, const idxEntry&, uint64_t);
+std::vector<std::string> process_directory_index(mftEntry& entry);
 
 extern std::unique_ptr<Reader> global_reader;
 extern ntfsImage image;

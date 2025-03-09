@@ -6,7 +6,7 @@
 
 class HexPrinter {
 public:
-
+    //Prints a vector of bytes
     static void print(const std::vector<uint8_t>& data, std::ostream& out = std::cout) {
         const size_t size = data.size();
         const uint8_t* buffer = data.data();
@@ -30,6 +30,7 @@ public:
         out << std::dec << std::setfill(' ');
     }
 
+    // Prints structure as a hex dump
     template<typename T>
     static void print(const T& structure, std::ostream& out = std::cout) {
         const uint8_t* buffer = reinterpret_cast<const uint8_t*>(&structure);

@@ -5,7 +5,6 @@
 //#include <pybind11/pybind11.h>
 #include "data_structures.h"
 #include "read.h"
-#include "image.h"
 
 //namespace py = pybind11;
 

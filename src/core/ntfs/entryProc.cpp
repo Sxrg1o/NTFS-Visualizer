@@ -1,7 +1,6 @@
 #include "../../include/structReader.h"
 #include "../../include/read.h"
 #include "../../include/data_structures.h"
-#include "../../include/image.h"
 #include "../../include/entryProc.h"
 #include "../../include/HexPrinter.h"
 #include "../../include/clusterProc.h"
@@ -9,6 +8,7 @@
 #include <vector>
 #include <cstdint>
 
+// Reading an attribute from a reader
 mftAttr read_attribute(const std::unique_ptr<Reader>& reader) {
     mftAttr attr;
     mftAttrHeader header;
@@ -18,11 +18,13 @@ mftAttr read_attribute(const std::unique_ptr<Reader>& reader) {
         return {};
     }
     if(header.resident_flag == ATTR_RESIDENT) {
+        // If resident
         if(!StructReader::read(attr.content.resident_attr, reader.get())) {
             std::cerr << "Error reading file/partition" << std::endl; 
             return {};
         }
     } else {
+        // If non-resident
         if(!StructReader::read(attr.content.non_resident_attr, reader.get())) {
             std::cerr << "Error reading file/partition" << std::endl; 
             return {};
@@ -32,10 +34,11 @@ mftAttr read_attribute(const std::unique_ptr<Reader>& reader) {
     return attr;
 }
 
+// Read an MFT entry by its number
 mftEntry read_mft_entry(const std::unique_ptr<Reader>& reader, uint64_t number) {
     mftEntry entry;
     mftEntryHeader header;
-    // Offset used for attribute reading
+    // Offset to start of entry
     uint64_t offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + number * 1024;
     uint64_t size;
     entry.number = number;
@@ -52,7 +55,7 @@ mftEntry read_mft_entry(const std::unique_ptr<Reader>& reader, uint64_t number) 
     while(true) {
         mftAttr attr = read_attribute(reader);
         attr.offset = offset - image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster - number * 1024;
-        // Check if it's the last attribute
+        // Check if it's the last attribute (END_OF_ENTRY)
         if(attr.header.type == END_OF_ENTRY) break;
         reader->seek(offset + attr.header.length, false);
         entry.attrs.push_back(attr);
@@ -60,21 +63,11 @@ mftEntry read_mft_entry(const std::unique_ptr<Reader>& reader, uint64_t number) 
         size += attr.header.length;
     }
     entry.free_space = 1024 - size;
-    //Print attributes 
-    /*for(auto &attr : entry.attrs) {
-        printf("Type: %u\n", attr.header.type);
-        printf("Length: %u\n", attr.header.length);
-        printf("Resident: %u\n", attr.header.resident_flag);
-        printf("Name length: %u\n", attr.header.name_length);
-        printf("Name offset: %u\n", attr.header.name_off);
-        printf("Flags: %u\n", attr.header.flags);
-        printf("Attr ID: %u\n", attr.header.attr_id);
-    }*/
 
     return entry;
 }
 
-// Check allocation status of MFT entries
+// Getting allocated entries
 std::vector<bool> get_entries_status(uint64_t start, uint64_t count) {
     mftEntry mft_entry = read_mft_entry(global_reader, 0);
     mftAttr *bitmap_attr = find_attribute(mft_entry, ATTR_BITMAP, 0);
@@ -108,7 +101,7 @@ std::vector<bool> get_entries_status(uint64_t start, uint64_t count) {
     return status;
 }
 
-// Read 10 by 10 entries
+// Reading MTF entries 10 by 10
 std::vector<mftEntry> read_entries(const std::unique_ptr<Reader>& reader, uint64_t start) {
     auto status = get_entries_status(start, 10);
     std::vector<mftEntry> entries;
@@ -119,6 +112,3 @@ std::vector<mftEntry> read_entries(const std::unique_ptr<Reader>& reader, uint64
     }
     return entries;
 }
-
-
-
