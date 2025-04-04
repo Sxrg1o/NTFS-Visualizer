@@ -56,14 +56,12 @@ mftAttr* find_attribute(mftEntry &entry, uint32_t type, uint32_t data_stream) {
         }
         return nullptr;
     }
-    uint32_t stream_count = 1;
     // Find the attribute with the specified type and data stream
     for (auto &attr : entry.attrs) {
         if (attr.header.type == type) {
-            if (stream_count == data_stream) {
+            if (attr.header.attr_id == data_stream) {
                 return &attr;
             }
-            stream_count++;
         }
     }
     
@@ -133,15 +131,9 @@ dataAttr read_data_attribute(const std::unique_ptr<Reader>& reader, mftAttr* att
 }
 
 // Reading a portion of data from an attribute
-std::vector<uint8_t> read_data_portion(const std::unique_ptr<Reader>& reader, const dataAttr& attr, uint64_t chunk, uint64_t size, uint64_t entry_number) {
+std::vector<uint8_t> read_data_portion(const std::unique_ptr<Reader>& reader, const dataAttr& attr, uint64_t offset, uint64_t size, uint64_t entry_number) {
     std::vector<uint8_t> result;
-    uint64_t offset = chunk * 200;
     
-    uint64_t max_chunks = (attr.logical_size + size - 1) / size;
-    if (chunk >= max_chunks) {
-        chunk = max_chunks - 1;
-    }
-
     uint64_t real_size = size;
     if(offset + real_size > attr.logical_size) {
         real_size = attr.logical_size - offset;
@@ -341,10 +333,29 @@ standardInfo get_stdinf_data(mftAttr* attr, uint64_t entry_number) {
     return result;
 }
 
+// Get attribute custom name
+std::string get_attr_custom_name(mftAttr* attr, uint64_t entry_number) {
+    int name_offset = attr->header.name_off;
+    int name_length = attr->header.name_length;
+    if (name_length == 0) return "";
+    
+    uint64_t offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + entry_number * 1024 + attr->offset + name_offset;
+    global_reader->seek(offset, false);
+    
+    std::string name;
+    for (int i = 0; i < name_length*2; i++) {   
+        uint8_t c;
+        global_reader->read(&c, sizeof(uint8_t));
+        name.push_back(c);
+    }
+    
+    return name;
+}
+
 /* Processing Indexes */
 
-// Process $INDEX_ROOT attribute
-idxRoot_head read_index_root(mftAttr* attr, uint64_t entry_number) {
+// Get $INDEX_ROOT header 
+idxRoot_head read_index_root_header(mftAttr* attr, uint64_t entry_number) {
     idxRoot_head result;
     
     if (attr->header.type != ATTR_INDEX_ROOT || attr->header.resident_flag != ATTR_RESIDENT) {
@@ -365,307 +376,123 @@ idxRoot_head read_index_root(mftAttr* attr, uint64_t entry_number) {
     return result;
 }
 
-// Read a single index entry from the current position
-idxEntry read_index_entry(const std::unique_ptr<Reader>& reader) {
+// Process index node header
+idxNode_head get_index_node_header() {
+    // Strictly after processing the index root header or the index record header
+    idxNode_head header;
+    if(!StructReader::read(header, global_reader.get())) {
+        std::cerr << "Error reading Index Node Header" << std::endl;
+        return;
+    }
+
+    return header;
+}
+
+// Process index entry header
+idxEntry_head get_index_entry_header() {
+    // Strictly after process the index node header
+    idxEntry_head header;
+    if(!StructReader::read(header, global_reader.get())) {
+        std::cerr << "Error reading Index Entry Header" << std::endl;
+        return;
+    }
+
+    return header;
+}
+
+// Get an entry from an index node
+idxEntry get_index_entry(idxNode node, bool is_root) {
+    // Strictly after processing the index node header, we should have the offset
     idxEntry entry;
+    idxEntry_head head = get_index_entry_header();
     
-    if (!StructReader::read(entry, reader.get())) {
-        std::cerr << "Error reading index entry" << std::endl;
-        return {};
+    // Process the index entry content depending on its type
+    std::vector<uint8_t> content;
+    std::vector<uint8_t> vcn;
+    content.resize(head.length_stream);
+    vcn.resize(sizeof(uint64_t));
+
+    global_reader->read(content.data(), head.length_stream);
+    if(head.flags & IDX_SUBNODE) {
+        global_reader->read(vcn.data(), sizeof(uint64_t));
+        entry.child_vcn = *reinterpret_cast<uint64_t*>(vcn.data());
     }
-    
-    return entry;
+
+    entry.head = head;
+    entry.content = content;
+
+    if(!is_root) {
+        if(head.flags & IDX_SUBNODE) {        // If it has child, we must read it
+            idxNode child = get_index_node(is_root);
+            entry.child = child;
+        }
+    }
 }
 
-// Read index entries from an index node
-std::vector<idxEntry> read_index_entries(const std::unique_ptr<Reader>& reader, const idxNode_head& node, uint64_t base_offset) {
-    std::vector<idxEntry> entries;
-    
-    uint64_t current_offset = base_offset + node.start_off;
-    uint64_t end_offset = base_offset + node.end_used_off;
-    
-    reader->seek(current_offset, false);
-    
-    while (current_offset < end_offset) {
-        idxEntry entry = read_index_entry(reader);
-        
-        // Check if this is the end entry
-        if (entry.flags & IDX_LAST) {
-            entries.push_back(entry);
-            break;
-        }
-        
-        entries.push_back(entry);
-        
-        current_offset += entry.length_entry;
-        reader->seek(current_offset, false);
+idxNode get_index_node(bool is_root) {
+    idxNode node;
+    idxNode_head header = get_index_node_header();
+    global_reader->seek(node.head.start_off);
+    // Get entries from the node    
+    while(true) {
+        idxEntry entry = get_index_entry(node, is_root);
+        node.entries.push_back(entry);
+        if(entry.head.flags & IDX_LAST) break;
     }
-    
-    return entries;
 }
 
-// Read entries from $INDEX_ROOT
-std::vector<idxEntry> read_index_root_entries(mftAttr* attr, uint64_t entry_number) {
-    idxRoot_head root = read_index_root(attr, entry_number);
-    
-    uint64_t entry_offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + entry_number * 1024;
-    uint64_t node_offset = entry_offset + attr->offset + attr->content.resident_attr.offset + sizeof(idxRoot_head);
-    
-    return read_index_entries(global_reader, root.head, node_offset - root.head.start_off);
+idxRecord get_index_record(mftAttr *attr, uint64_t entry_number, uint64_t vcn) {
+    // $INDEX_ALLOCATION is always non-resident
+    idxRecord record;
+    idxRecord_head head;
+    dataAttr index_alloc_data = read_data_attribute(global_reader, attr, entry_number);
+    // Read starting from VCN and just read the head
+    std::vector<uint8_t> data_portion = read_data_portion(global_reader, index_alloc_data, vcn * image.bytes_x_sector * image.sectors_x_cluster, sizeof(idxRecord_head), entry_number);
+    if(!StructReader::from_bytes(head, data_portion)) {
+        std::cerr << "Error reading $INDEX_ALLOCATION record" << std::endl;
+        return record;
+    }
+    record.head = head;
+    // Now we can read the node
+    idxNode node = get_index_node(false);
+    record.node = node; 
+    return record;
 }
 
-// Read an index record from $INDEX_ALLOCATION
-idxRecord_head read_index_record(const std::unique_ptr<Reader>& reader, const dataAttr& idx_alloc, uint64_t vcn) {
-    idxRecord_head record;
+
+// Process a generic index given its entry number and its attribute id (specially for $Quota file)
+idxRoot get_index(uint64_t entry_number, uint8_t root_type, uint8_t alloc_type) {
+    idxRoot root;
+
+    mftEntry entry = read_mft_entry(global_reader, entry_number);  
+    mftAttr *index_root_attr = find_attribute(entry, ATTR_INDEX_ROOT, root_type);
+    std::string file_name = get_file_name(entry);       // We need this to differentiate $Quota $O and $ObjId $O indexes
+    std::string index_name = get_attr_custom_name(index_root_attr, entry_number);
+    idxRoot_head root_head = read_index_root_header(index_root_attr, entry_number);
+
+    root.head = root_head;
     
-    uint64_t bytes_per_cluster = image.bytes_x_sector * image.sectors_x_cluster;
-    uint64_t current_cluster = 0;
-    
-    for (const auto& run : idx_alloc.runs) {
-        if (current_cluster <= vcn && current_cluster + run.cluster_count > vcn) {
-            // Found the run containing our VCN (Virtual Cluster Number)
-            uint64_t offset = (run.cluster_offset + (vcn - current_cluster)) * bytes_per_cluster;
-            reader->seek(offset, false);
-            
-            if (!StructReader::read(record, reader.get())) {
-                std::cerr << "Error reading index record" << std::endl;
-                return {};
+    // First get the index root node,
+    idxNode node = get_index_node(true);
+    root.node = node;
+
+    // Now we need to examine $INDEX_ALLOCATION nodes/records if it exists
+
+    mftAttr *index_alloc_attr = find_attribute(entry, ATTR_INDEX_ALLOCATION, alloc_type);
+    if(index_alloc_attr != nullptr) {   
+        // We have to check the child nodes of the $INDEX_ROOT node
+        for(idxEntry &entry : root.node.entries) {
+            if(entry.head.flags & IDX_SUBNODE) {
+                // We have a child node, so we need to read it
+                idxRecord record = get_index_record(index_alloc_attr, entry_number, entry.child_vcn);
+                entry.child = record.node;
             }
-            
-            // Verify signature "INDX"
-            if (record.signature != NTFS_IDXREC_MAGIC) {
-                std::cerr << "Invalid index record signature" << std::endl;
-                return {};
-            }
-            
-            return record;
         }
-        
-        current_cluster += run.cluster_count;
+
     }
-    
-    std::cerr << "VCN not found in index allocation runs" << std::endl;
-    return {};
+
+    return root;
 }
 
-// Read entries from an index record
-std::vector<idxEntry> read_index_record_entries(const std::unique_ptr<Reader>& reader, const dataAttr& idx_alloc, uint64_t vcn) {
-    idxRecord_head record = read_index_record(reader, idx_alloc, vcn);
-    
-    uint64_t bytes_per_cluster = image.bytes_x_sector * image.sectors_x_cluster;
-    uint64_t current_cluster = 0;
-    uint64_t record_offset = 0;
-    
-    for (const auto& run : idx_alloc.runs) {
-        if (current_cluster <= vcn && current_cluster + run.cluster_count > vcn) {
-            record_offset = (run.cluster_offset + (vcn - current_cluster)) * bytes_per_cluster;
-            break;
-        }
-        
-        current_cluster += run.cluster_count;
-    }
-    
-    if (record_offset == 0) {
-        std::cerr << "VCN not found in index allocation runs" << std::endl;
-        return {};
-    }
-    
-    // Calculate base offset for node entries
-    uint64_t node_offset = record_offset + sizeof(idxRecord_head);
-    
-    return read_index_entries(reader, record.head, node_offset - record.head.start_off);
-}
 
-// Get child VCN from an index entry
-uint64_t get_child_vcn(const std::unique_ptr<Reader>& reader, const idxEntry& entry, uint64_t entry_offset) {
-    if (!(entry.flags & IDX_SUBNODE)) {
-        return UINT64_MAX; // No child node
-    }
-    
-    // The VCN is stored after the entry
-    uint64_t vcn_offset = entry_offset + entry.length_entry - 8;
-    reader->seek(vcn_offset, false);
-    
-    uint64_t vcn;
-    if (!reader->read(reinterpret_cast<uint8_t*>(&vcn), sizeof(vcn))) {
-        std::cerr << "Error reading child VCN" << std::endl;
-        return UINT64_MAX;
-    }
-    
-    return vcn;
-}
 
-// Process directory index to get file list
-std::vector<std::string> process_directory_index(mftEntry& entry) {
-    std::vector<std::string> file_list;
-    
-    // Find $INDEX_ROOT attribute with name "$I30" (standard directory index)
-    mftAttr* idx_root_attr = nullptr;
-    for (auto& attr : entry.attrs) {
-        if (attr.header.type == ATTR_INDEX_ROOT) {
-            // Añadir lógica para encontrar nombre de atributo
-            idx_root_attr = &attr;
-            break;
-        }
-    }
-    
-    if (!idx_root_attr) {
-        std::cerr << "No $INDEX_ROOT attribute found" << std::endl;
-        return file_list;
-    }
-    
-    // Read entries from the root node
-    auto root_entries = read_index_root_entries(idx_root_attr, entry.number);
-    
-    // Find $INDEX_ALLOCATION attribute (if it exists)
-    mftAttr* idx_alloc_attr = nullptr;
-    for (auto& attr : entry.attrs) {
-        if (attr.header.type == ATTR_INDEX_ALLOCATION) {
-            // Añadir lógica para encontrar nombre de atributo
-            idx_alloc_attr = &attr;
-            break;
-        }
-    }
-    
-    dataAttr idx_alloc_data;
-    if (idx_alloc_attr) {
-        idx_alloc_data = read_data_attribute(global_reader, idx_alloc_attr, entry.number);
-    }
-    
-    // Process the entries in the index
-    std::vector<uint64_t> vcn_queue;
-    
-    // First process root entries
-    uint64_t entry_offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + 
-                          entry.number * 1024 + idx_root_attr->offset + 
-                          idx_root_attr->content.resident_attr.offset + sizeof(idxRoot_head);
-    
-    for (const auto& idx_entry : root_entries) {
-        // Skip the last empty entry
-        if (idx_entry.flags & IDX_LAST) {
-            // Check if it has a child node
-            if (idx_entry.flags & IDX_SUBNODE && idx_alloc_attr) {
-                uint64_t child_vcn = get_child_vcn(global_reader, idx_entry, entry_offset);
-                if (child_vcn != UINT64_MAX) {
-                    vcn_queue.push_back(child_vcn);
-                }
-            }
-            continue;
-        }
-        
-        // For each entry, extract filename from the stream (which is a $FILE_NAME attribute)
-        fileName file_name;
-        if (idx_entry.length_stream > 0) {
-            global_reader->seek(entry_offset + sizeof(idxEntry), false);
-            
-            if (!StructReader::read(file_name, global_reader.get())) {
-                std::cerr << "Error reading $FILE_NAME in index entry" << std::endl;
-                continue;
-            }
-            
-            std::vector<uint16_t> name_buffer(file_name.name_length);
-            global_reader->read(reinterpret_cast<uint8_t*>(name_buffer.data()), 
-                              file_name.name_length * sizeof(uint16_t));
-            
-            std::string file_name_str;
-            for (uint16_t unicode_char : name_buffer) {
-                if (unicode_char < 128) { 
-                    file_name_str += static_cast<char>(unicode_char);
-                } else {
-                    file_name_str += '?';
-                }
-            }
-            
-            file_list.push_back(file_name_str);
-        }
-        
-        // Check if this entry has child nodes
-        if (idx_entry.flags & IDX_SUBNODE && idx_alloc_attr) {
-            uint64_t child_vcn = get_child_vcn(global_reader, idx_entry, entry_offset);
-            if (child_vcn != UINT64_MAX) {
-                vcn_queue.push_back(child_vcn);
-            }
-        }
-        
-        // Move to the next entry
-        entry_offset += idx_entry.length_entry;
-    }
-    
-    // Process nodes from $INDEX_ALLOCATION if needed
-    if (idx_alloc_attr) {
-        while (!vcn_queue.empty()) {
-            uint64_t current_vcn = vcn_queue.front();
-            vcn_queue.erase(vcn_queue.begin());
-            
-            auto record_entries = read_index_record_entries(global_reader, idx_alloc_data, current_vcn);
-            
-            // Calculate base offset for the record
-            uint64_t bytes_per_cluster = image.bytes_x_sector * image.sectors_x_cluster;
-            uint64_t record_offset = 0;
-            uint64_t cluster_count = 0;
-            
-            for (const auto& run : idx_alloc_data.runs) {
-                if (cluster_count <= current_vcn && cluster_count + run.cluster_count > current_vcn) {
-                    record_offset = (run.cluster_offset + (current_vcn - cluster_count)) * bytes_per_cluster;
-                    break;
-                }
-                cluster_count += run.cluster_count;
-            }
-            
-            entry_offset = record_offset + sizeof(idxRecord_head);
-            
-            for (const auto& idx_entry : record_entries) {
-                // Skip the last empty entry
-                if (idx_entry.flags & IDX_LAST) {
-                    // Check if it has a child node
-                    if (idx_entry.flags & IDX_SUBNODE) {
-                        uint64_t child_vcn = get_child_vcn(global_reader, idx_entry, entry_offset);
-                        if (child_vcn != UINT64_MAX) {
-                            vcn_queue.push_back(child_vcn);
-                        }
-                    }
-                    continue;
-                }
-                
-                // Extract filename
-                fileName file_name;
-                if (idx_entry.length_stream > 0) {
-                    global_reader->seek(entry_offset + sizeof(idxEntry), false);
-                    
-                    if (!StructReader::read(file_name, global_reader.get())) {
-                        std::cerr << "Error reading $FILE_NAME in index entry" << std::endl;
-                        continue;
-                    }
-                    
-                    std::vector<uint16_t> name_buffer(file_name.name_length);
-                    global_reader->read(reinterpret_cast<uint8_t*>(name_buffer.data()), 
-                                      file_name.name_length * sizeof(uint16_t));
-                    
-                    std::string file_name_str;
-                    for (uint16_t unicode_char : name_buffer) {
-                        if (unicode_char < 128) { 
-                            file_name_str += static_cast<char>(unicode_char);
-                        } else {
-                            file_name_str += '?';
-                        }
-                    }
-                    
-                    file_list.push_back(file_name_str);
-                }
-                
-                // Check if this entry has child nodes
-                if (idx_entry.flags & IDX_SUBNODE) {
-                    uint64_t child_vcn = get_child_vcn(global_reader, idx_entry, entry_offset);
-                    if (child_vcn != UINT64_MAX) {
-                        vcn_queue.push_back(child_vcn);
-                    }
-                }
-                
-                // Move to the next entry
-                entry_offset += idx_entry.length_entry;
-            }
-        }
-    }
-    
-    return file_list;
-}

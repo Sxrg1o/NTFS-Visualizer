@@ -30,6 +30,29 @@ typedef struct {
     uint64_t max_size;
 } attrDefEntry;
 
+// B-Tree nodes with specific types 
+typedef struct {
+    idxEntry_head head;
+    std::vector<uint8_t> content;       // Content will be processed depending on the type
+    uint64_t child_vcn;
+    idxNode child;
+} idxEntry;
+
+typedef struct {
+    idxNode_head head;
+    std::vector<idxEntry> entries;
+} idxNode;
+
+typedef struct {
+    idxRecord_head head;
+    idxNode node;
+} idxRecord;
+
+typedef struct {
+    idxRoot_head head;
+    idxNode node; // Always has just one node (root)
+} idxRoot;
+
 uint64_t read_var_length_number(const uint8_t*, uint8_t);
 mftAttr* find_attribute(mftEntry &, uint32_t, uint32_t);
 dataAttr read_data_attribute(const std::unique_ptr<Reader>&, mftAttr*, uint64_t);
@@ -40,14 +63,9 @@ std::string get_attr_name(uint32_t);
 std::string get_file_permissions_string(uint32_t);
 void get_attr_def_info();
 void get_volume_info();
-idxRoot_head read_index_root(mftAttr*, uint64_t);
-idxEntry read_index_entry(const std::unique_ptr<Reader>&);
-std::vector<idxEntry> read_index_entries(const std::unique_ptr<Reader>&, const idxNode_head&, uint64_t);
-std::vector<idxEntry> read_index_root_entries(mftAttr*, uint64_t);
-idxRecord_head read_index_record(const std::unique_ptr<Reader>&, const dataAttr&, uint64_t);
-std::vector<idxEntry> read_index_record_entries(const std::unique_ptr<Reader>&, const dataAttr&, uint64_t);
-uint64_t get_child_vcn(const std::unique_ptr<Reader>&, const idxEntry&, uint64_t);
-std::vector<std::string> process_directory_index(mftEntry& entry);
+std::string get_attr_custom_name(mftAttr*, uint64_t);
+idxRoot_head read_index_root_header(mftAttr*, uint64_t);
+idxNode_head get_index_node_header();
 
 extern std::unique_ptr<Reader> global_reader;
 extern ntfsImage image;

@@ -159,7 +159,6 @@ typedef struct {
     uint32_t size_bytes;
     uint8_t size_clusters;
     uint8_t unused[3];
-    idxNode_head head;
 } idxRoot_head;
 #pragma pack(pop)
 
@@ -179,14 +178,11 @@ typedef struct {
 
 #pragma pack(push, 1)
 typedef struct {
-	uint8_t file_ref[6]; 
-	uint16_t seq_number;
+	uint64_t file_ref; 		// Only used for directory entries
     uint16_t length_entry;	
     uint16_t length_stream;		// For directory entry (length of $FILE_NAME attribute)
-    uint8_t flags;
-    uint8_t useless[3];
-    uint8_t stream;
-} idxEntry;
+    uint32_t flags;
+} idxEntry_head;
 #pragma pack(pop)
 
 #define IDX_SUBNODE 0x00000001
@@ -353,7 +349,7 @@ typedef struct {
 	uint64_t birth_volume_id[2];
 	uint64_t birth_object_id[2];
 	uint64_t birth_domain_id[2];
-} objId_file;
+} objId_entry;
 #pragma pack(pop)
 
 // Flags are IDX_SUBNODE and IDX_LAST  

@@ -17,14 +17,14 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
         return;
     }
 
-    /*mftEntry entry = read_mft_entry(global_reader, entry_number);
+    mftEntry entry = read_mft_entry(global_reader, entry_number);
     mftAttr* data_attr = find_attribute(entry, ATTR_STDINF, 0);  // Just for testing
     if (!data_attr) {
         std::cerr << "No attribute found in entry " << entry_number << std::endl;
         return;
     }
 
-    standardInfo info = get_stdinf_data(data_attr, entry_number);
+    /*standardInfo info = get_stdinf_data(data_attr, entry_number);
     auto format_filetime = [](uint64_t filetime) {
         // FILETIME es el número de 100-nanosegundos intervalos desde Enero 1, 1601
         // Convertir a time_t (segundos desde epoch Unix)
@@ -36,17 +36,8 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
         struct tm* timeinfo = localtime(&timestamp);
         strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", timeinfo);
         return std::string(buffer);
-    };
+    };*/
 
-    std::cout << "\n$STANDARD_INFORMATION Attribute Values:" << std::endl;
-    std::cout << "Created: " << format_filetime(info.creation_time) << std::endl;
-    std::cout << "Modified: " << format_filetime(info.modified_time) << std::endl;
-    std::cout << "MFT Modified: " << format_filetime(info.mft_modified_time) << std::endl;
-    std::cout << "Accessed: " << format_filetime(info.accessed_time) << std::endl;
-    std::cout << "DOS Permissions: 0x" << std::hex << info.dos_perms << std::dec << std::endl;
-    std::cout << "Max Version: " << info.max_version << std::endl;
-    std::cout << "Version: " << info.version << std::endl;
-    std::cout << "Class ID: " << info.class_id << std::endl;*/
 
     /*dataAttr data = read_data_attribute(global_reader, data_attr, entry_number);
 
@@ -90,7 +81,7 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
     get_attr_def_info();
     get_volume_info();
 
-    std::vector<mftEntry> list = read_entries(global_reader, 0);
+    std::vector<mftEntry> list = read_entries(global_reader, 20);
     for(mftEntry entry : list) {
         mftAttr* stdinf_attr = find_attribute(entry, ATTR_STDINF, 0);
         standardInfo stdinf = get_stdinf_data(stdinf_attr, entry.number);
@@ -105,8 +96,8 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
         }
         
         std::cout << std::left << std::setw(5) << entry.number << std::setw(20) << get_file_name(entry) << std::setw(10) << data_size << std::right << get_file_permissions_string(stdinf.dos_perms) << std::endl;
-        for(auto &attr : entry.attrs) {
-            std::cout << "Attribute type: " << get_attr_name(attr.header.type) << (attr.header.resident_flag ? " (Non-resident)" : " (Resident)") << std::endl; 
+        for(mftAttr &attr : entry.attrs) {
+            std::cout << "Attribute type: " << get_attr_name(attr.header.type) << " - " << attr.header.attr_id << " (" << get_attr_custom_name(&attr, entry.number) << ") " << (attr.header.resident_flag ? " (Non-resident)" : " (Resident)") << std::endl; 
         }        
         std::cout << std::endl;
     }
@@ -125,6 +116,25 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
     //std::cout << "Raw cluster data:\n";
     //std::cout << cluster_raw << std::endl;
 
+}
+
+void process_indexes(uint64_t entry_number) {
+    mftEntry entry = read_mft_entry(global_reader, entry_number);  
+    mftAttr *index_root_attr = find_attribute(entry, ATTR_INDEX_ROOT, 3);
+    std::string name = get_attr_custom_name(index_root_attr, entry_number);
+    idxRoot_head root = read_index_root_header(index_root_attr, entry_number);
+
+    std::cout << "\n$Generic Attribute Values:" << std::endl;
+    std::cout << "Name Offset: " << index_root_attr->header.name_off << std::endl;
+    std::cout << "Name Length: " << static_cast<uint32_t>(index_root_attr->header.name_length) << std::endl;
+
+    std::cout << "\n$INDEX_ROOT Attribute Values:" << std::endl;
+    std::cout << "Type: " << root.type << std::endl;
+    std::cout << "Collation Rule: " << root.collation_rule << std::endl;
+    std::cout << "Size Bytes: " << root.size_bytes << std::endl;
+    std::cout << "Size Clusters: " << static_cast<uint32_t>(root.size_clusters) << std::endl;
+    std::cout << "Size of struct (bytes): " << sizeof(idxRoot_head) << std::endl;
+    std::cout << "Name: " << name << std::endl;
 }
 
 int main(int argc, char* argv[]) {
@@ -147,6 +157,8 @@ int main(int argc, char* argv[]) {
     }
 
     print_data_attribute(entry_number, attribute_type);
+    process_indexes(entry_number);
+
     close_image();
 
     return 0;

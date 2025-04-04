@@ -20,7 +20,7 @@ public:
         }
 
         auto bytesRead = reader->read(reinterpret_cast<uint8_t*>(&struct_obj), sizeof(T));
-        
+
         if (bytesRead != sizeof(T)) {
             std::cerr << "Error al leer estructura. Bytes leídos: " 
                      << bytesRead << " de " << sizeof(T) << " esperados" << std::endl;
