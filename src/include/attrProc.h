@@ -66,6 +66,11 @@ void get_volume_info();
 std::string get_attr_custom_name(mftAttr*, uint64_t);
 idxRoot_head read_index_root_header(mftAttr*, uint64_t);
 idxNode_head get_index_node_header();
+idxEntry_head get_index_entry_header();
+idxEntry get_index_entry(idxNode, bool);
+idxNode get_index_node(bool);
+idxRecord get_index_record(mftAttr*, uint64_t, uint64_t);
+idxRoot get_index(uint64_t, uint8_t, uint8_t);
 
 extern std::unique_ptr<Reader> global_reader;
 extern ntfsImage image;

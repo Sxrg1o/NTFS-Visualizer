@@ -429,6 +429,7 @@ idxEntry get_index_entry(idxNode node, bool is_root) {
     }
 }
 
+// Process an index node an get its entries
 idxNode get_index_node(bool is_root) {
     idxNode node;
     idxNode_head header = get_index_node_header();
@@ -437,30 +438,45 @@ idxNode get_index_node(bool is_root) {
     while(true) {
         idxEntry entry = get_index_entry(node, is_root);
         node.entries.push_back(entry);
-        if(entry.head.flags & IDX_LAST) break;
+        if(entry.head.flags & IDX_LAST) break;      // It will still read the last entry (generally empty)
     }
 }
 
+// Process an index record given its VCN
 idxRecord get_index_record(mftAttr *attr, uint64_t entry_number, uint64_t vcn) {
     // $INDEX_ALLOCATION is always non-resident
     idxRecord record;
     idxRecord_head head;
     dataAttr index_alloc_data = read_data_attribute(global_reader, attr, entry_number);
+
     // Read starting from VCN and just read the head
     std::vector<uint8_t> data_portion = read_data_portion(global_reader, index_alloc_data, vcn * image.bytes_x_sector * image.sectors_x_cluster, sizeof(idxRecord_head), entry_number);
+
     if(!StructReader::from_bytes(head, data_portion)) {
         std::cerr << "Error reading $INDEX_ALLOCATION record" << std::endl;
         return record;
     }
+
     record.head = head;
+
     // Now we can read the node
     idxNode node = get_index_node(false);
     record.node = node; 
+
     return record;
 }
 
+/*Change to attribute name instead of attr_id 
+    $I30 Filenames
+    $SDH Security Descriptors
+    $SII Security IDs
+    $O from $ObjId Object IDs
+    $O from $Quota Owner IDS
+    $Q from $Quota Quotas
+    $R Reparse Points
+*/
 
-// Process a generic index given its entry number and its attribute id (specially for $Quota file)
+// Process a generic index given its entry number and its attribute id (specially for $Quota file)      
 idxRoot get_index(uint64_t entry_number, uint8_t root_type, uint8_t alloc_type) {
     idxRoot root;
 
@@ -477,7 +493,6 @@ idxRoot get_index(uint64_t entry_number, uint8_t root_type, uint8_t alloc_type) 
     root.node = node;
 
     // Now we need to examine $INDEX_ALLOCATION nodes/records if it exists
-
     mftAttr *index_alloc_attr = find_attribute(entry, ATTR_INDEX_ALLOCATION, alloc_type);
     if(index_alloc_attr != nullptr) {   
         // We have to check the child nodes of the $INDEX_ROOT node
@@ -488,7 +503,6 @@ idxRoot get_index(uint64_t entry_number, uint8_t root_type, uint8_t alloc_type) 
                 entry.child = record.node;
             }
         }
-
     }
 
     return root;
