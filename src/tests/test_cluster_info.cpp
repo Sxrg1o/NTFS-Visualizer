@@ -119,22 +119,7 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
 }
 
 void process_indexes(uint64_t entry_number) {
-    mftEntry entry = read_mft_entry(global_reader, entry_number);  
-    mftAttr *index_root_attr = find_attribute(entry, ATTR_INDEX_ROOT, 3);
-    std::string name = get_attr_custom_name(index_root_attr, entry_number);
-    idxRoot_head root = read_index_root_header(index_root_attr, entry_number);
-
-    std::cout << "\n$Generic Attribute Values:" << std::endl;
-    std::cout << "Name Offset: " << index_root_attr->header.name_off << std::endl;
-    std::cout << "Name Length: " << static_cast<uint32_t>(index_root_attr->header.name_length) << std::endl;
-
-    std::cout << "\n$INDEX_ROOT Attribute Values:" << std::endl;
-    std::cout << "Type: " << root.type << std::endl;
-    std::cout << "Collation Rule: " << root.collation_rule << std::endl;
-    std::cout << "Size Bytes: " << root.size_bytes << std::endl;
-    std::cout << "Size Clusters: " << static_cast<uint32_t>(root.size_clusters) << std::endl;
-    std::cout << "Size of struct (bytes): " << sizeof(idxRoot_head) << std::endl;
-    std::cout << "Name: " << name << std::endl;
+    idxRoot root = get_index(entry_number, "$I30");
 }
 
 int main(int argc, char* argv[]) {
@@ -156,7 +141,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    print_data_attribute(entry_number, attribute_type);
+    //print_data_attribute(entry_number, attribute_type);
     process_indexes(entry_number);
 
     close_image();

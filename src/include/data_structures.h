@@ -169,7 +169,6 @@ typedef struct {
     uint16_t num_entries;
     uint64_t LSN;
     uint64_t VCN;
-    idxNode_head head;
 } idxRecord_head;
 
 #define NTFS_IDXREC_MAGIC	0x58444e49 // "INDX"
@@ -187,9 +186,6 @@ typedef struct {
 
 #define IDX_SUBNODE 0x00000001
 #define IDX_LAST 0x00000002
-
-// macro for getting the VCN of a child node (only if flag is set)
-#define GET_VCN_CHILD(e) (*(uint64_t*)((uint8_t*)(e) + (e)->length_entry - 8))
 
 /* Attributes */
 

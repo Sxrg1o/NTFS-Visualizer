@@ -346,6 +346,7 @@ std::string get_attr_custom_name(mftAttr* attr, uint64_t entry_number) {
     for (int i = 0; i < name_length*2; i++) {   
         uint8_t c;
         global_reader->read(&c, sizeof(uint8_t));
+        if(c == 0) continue;
         name.push_back(c);
     }
     
@@ -372,7 +373,7 @@ idxRoot_head read_index_root_header(mftAttr* attr, uint64_t entry_number) {
         std::cerr << "Error reading $INDEX_ROOT" << std::endl;
         return {};
     }
-    
+
     return result;
 }
 
@@ -382,7 +383,7 @@ idxNode_head get_index_node_header() {
     idxNode_head header;
     if(!StructReader::read(header, global_reader.get())) {
         std::cerr << "Error reading Index Node Header" << std::endl;
-        return;
+        return {};
     }
 
     return header;
@@ -394,7 +395,7 @@ idxEntry_head get_index_entry_header() {
     idxEntry_head header;
     if(!StructReader::read(header, global_reader.get())) {
         std::cerr << "Error reading Index Entry Header" << std::endl;
-        return;
+        return {};
     }
 
     return header;
@@ -412,7 +413,9 @@ idxEntry get_index_entry(idxNode node, bool is_root) {
     content.resize(head.length_stream);
     vcn.resize(sizeof(uint64_t));
 
-    global_reader->read(content.data(), head.length_stream);
+    if(head.length_stream > 0) {
+        global_reader->read(content.data(), head.length_stream);
+    }
     if(head.flags & IDX_SUBNODE) {
         global_reader->read(vcn.data(), sizeof(uint64_t));
         entry.child_vcn = *reinterpret_cast<uint64_t*>(vcn.data());
@@ -424,22 +427,26 @@ idxEntry get_index_entry(idxNode node, bool is_root) {
     if(!is_root) {
         if(head.flags & IDX_SUBNODE) {        // If it has child, we must read it
             idxNode child = get_index_node(is_root);
-            entry.child = child;
+            entry.child = &child;
         }
     }
+    return entry;
 }
 
 // Process an index node an get its entries
 idxNode get_index_node(bool is_root) {
     idxNode node;
     idxNode_head header = get_index_node_header();
-    global_reader->seek(node.head.start_off);
+    uint64_t offset = header.start_off - sizeof(idxNode_head);
+    node.head = header;
+    global_reader->seek(offset, true);
     // Get entries from the node    
     while(true) {
         idxEntry entry = get_index_entry(node, is_root);
         node.entries.push_back(entry);
-        if(entry.head.flags & IDX_LAST) break;      // It will still read the last entry (generally empty)
+        if(entry.head.flags & IDX_LAST || entry.head.length_stream == 0) break;      // It will still read the last entry (generally empty)
     }
+    return node;
 }
 
 // Process an index record given its VCN
@@ -476,31 +483,67 @@ idxRecord get_index_record(mftAttr *attr, uint64_t entry_number, uint64_t vcn) {
     $R Reparse Points
 */
 
+// Finding an attribute in an MFT entry given its name
+mftAttr* find_attr_name(mftEntry &entry, uint32_t type, std::string name) {      
+    if (name == "") {
+        // If not searching for a specific name, find the first attribute with the specified type
+        for (auto &attr : entry.attrs) {
+            if (attr.header.type == type) {
+                return &attr;
+            }
+        }
+        return nullptr;
+    }
+    // Find the attribute with the specified type and name
+    for (auto &attr : entry.attrs) {
+        if (attr.header.type == type) {
+            if (get_attr_custom_name(&attr, entry.number) == name) {
+                return &attr;
+            }
+        }
+    }
+    
+    return nullptr;
+}
+
 // Process a generic index given its entry number and its attribute id (specially for $Quota file)      
-idxRoot get_index(uint64_t entry_number, uint8_t root_type, uint8_t alloc_type) {
+idxRoot get_index(uint64_t entry_number, std::string name) {
     idxRoot root;
 
     mftEntry entry = read_mft_entry(global_reader, entry_number);  
-    mftAttr *index_root_attr = find_attribute(entry, ATTR_INDEX_ROOT, root_type);
+
+    mftAttr *index_root_attr = find_attr_name(entry, ATTR_INDEX_ROOT, name);
+
     std::string file_name = get_file_name(entry);       // We need this to differentiate $Quota $O and $ObjId $O indexes
-    std::string index_name = get_attr_custom_name(index_root_attr, entry_number);
     idxRoot_head root_head = read_index_root_header(index_root_attr, entry_number);
 
     root.head = root_head;
-    
+
     // First get the index root node,
     idxNode node = get_index_node(true);
     root.node = node;
 
+    // Print all index root
+    /*std::cout << "INDEX ROOT HEADER: " << std::endl;
+    HexPrinter::print(root_head);
+    std::cout << "INDEX ROOT NODE: " << std::endl;
+    HexPrinter::print(node.head);
+    for(idxEntry &entry : node.entries) {
+        std::cout << "INDEX ENTRY HEADER: " << std::endl;
+        HexPrinter::print(entry.head);
+        HexPrinter::print(entry.child_vcn);
+    }*/
+
+
     // Now we need to examine $INDEX_ALLOCATION nodes/records if it exists
-    mftAttr *index_alloc_attr = find_attribute(entry, ATTR_INDEX_ALLOCATION, alloc_type);
+    mftAttr *index_alloc_attr = find_attr_name(entry, ATTR_INDEX_ALLOCATION, name);
     if(index_alloc_attr != nullptr) {   
         // We have to check the child nodes of the $INDEX_ROOT node
         for(idxEntry &entry : root.node.entries) {
             if(entry.head.flags & IDX_SUBNODE) {
                 // We have a child node, so we need to read it
                 idxRecord record = get_index_record(index_alloc_attr, entry_number, entry.child_vcn);
-                entry.child = record.node;
+                entry.child = &record.node;
             }
         }
     }

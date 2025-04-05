@@ -10,6 +10,8 @@
 
 //namespace py = pybind11;
 
+struct idxNode;
+
 typedef struct {
     int64_t cluster_offset;
     uint64_t cluster_count;
@@ -35,10 +37,10 @@ typedef struct {
     idxEntry_head head;
     std::vector<uint8_t> content;       // Content will be processed depending on the type
     uint64_t child_vcn;
-    idxNode child;
+    idxNode* child;
 } idxEntry;
 
-typedef struct {
+typedef struct idxNode {
     idxNode_head head;
     std::vector<idxEntry> entries;
 } idxNode;
@@ -70,7 +72,8 @@ idxEntry_head get_index_entry_header();
 idxEntry get_index_entry(idxNode, bool);
 idxNode get_index_node(bool);
 idxRecord get_index_record(mftAttr*, uint64_t, uint64_t);
-idxRoot get_index(uint64_t, uint8_t, uint8_t);
+mftAttr* find_attr_name(mftEntry &, uint32_t, std::string);
+idxRoot get_index(uint64_t, std::string);
 
 extern std::unique_ptr<Reader> global_reader;
 extern ntfsImage image;
