@@ -87,8 +87,6 @@ ClusterStatus analyze_clusters(uint64_t chunk) {
     dataAttr bitmap_data = read_data_attribute(global_reader, data_attr, MDF_BITMAP);
     
     uint64_t start_byte = start_cluster / 8;
-    uint64_t end_byte = (end_cluster + 7) / 8;  
-    uint64_t bytes_needed = end_byte - start_byte;
     
     // LReading $DATA from the bitmap
     std::vector<uint8_t> bitmap_portion = read_data_portion(global_reader, bitmap_data, chunk, clusters_this_chunk, MDF_BITMAP);

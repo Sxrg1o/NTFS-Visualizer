@@ -78,7 +78,6 @@ std::vector<bool> get_entries_status(uint64_t start, uint64_t count) {
     auto bitmap_chunk = read_data_portion(global_reader, bitmap_data, chunk * 200, 200, 0);
     
     std::vector<bool> status;
-    uint64_t bit_offset = start % 8;
     
     for (uint64_t i = 0; i < count && (i + start) < bitmap_data.logical_size * 8; i++) {
         uint64_t absolute_bit = start + i;

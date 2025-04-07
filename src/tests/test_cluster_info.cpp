@@ -118,8 +118,29 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
 
 }
 
+void print_node(idxNode node) {
+    std::cout << "INDEX NODE HEADER: " << std::endl;
+    std::cout <<  node.head.start_off << std::endl;
+    for(idxEntry &entry : node.entries) {
+        std::cout << "INDEX ENTRY HEADER: " << std::endl;
+        std::cout << "File ref: " << entry.head.file_ref << " Length: " << entry.head.length_stream << std::endl;
+        if(entry.head.length_stream > 0) {
+            std::cout << "Entry content: " << std::endl;
+            HexPrinter::print(entry.content);
+            std::cout << std::endl;
+        }
+        std::cout << std::endl;
+        print_node(*entry.child);
+    }
+}
+
 void process_indexes(uint64_t entry_number) {
     idxRoot root = get_index(entry_number, "$I30");
+    // Print all the tree
+    /*std::cout << "Index tree:\n";
+    std::cout << root.head.type << std::endl;
+    idxNode root_node = root.node;
+    print_node(root_node);*/
 }
 
 int main(int argc, char* argv[]) {

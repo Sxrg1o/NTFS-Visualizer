@@ -150,7 +150,6 @@ std::vector<uint8_t> read_data_portion(const std::unique_ptr<Reader>& reader, co
         // If the attribute is non-resident, read the data from the clusters in the run list
         uint64_t bytes_per_cluster = image.bytes_x_sector * image.sectors_x_cluster;
         uint64_t start_cluster = offset / bytes_per_cluster;
-        uint64_t end_cluster = (offset + real_size + bytes_per_cluster - 1) / bytes_per_cluster;
         
         uint64_t current_cluster = 0;
         uint64_t bytes_read = 0;
@@ -402,7 +401,7 @@ idxEntry_head get_index_entry_header() {
 }
 
 // Get an entry from an index node
-idxEntry get_index_entry(idxNode node, bool is_root) {
+idxEntry get_index_entry(bool is_root) {
     // Strictly after processing the index node header, we should have the offset
     idxEntry entry;
     idxEntry_head head = get_index_entry_header();
@@ -424,12 +423,32 @@ idxEntry get_index_entry(idxNode node, bool is_root) {
     entry.head = head;
     entry.content = content;
 
+    // We need to read the remaining
+    uint64_t remaining = head.length_entry - 16 - head.length_stream;
+    if(remaining > 0) {
+        std::vector<uint8_t> remaining_content;
+        remaining_content.resize(remaining);
+        global_reader->read(remaining_content.data(), remaining);
+    }
+
     if(!is_root) {
         if(head.flags & IDX_SUBNODE) {        // If it has child, we must read it
+            std::cout << "Has child" << std::endl;
             idxNode child = get_index_node(is_root);
             entry.child = &child;
         }
     }
+
+    std::cout << "Head" << std::endl;
+    HexPrinter::print(entry.head);
+    std::cout << std::endl;
+    std::cout << "Content:" << std::endl;
+    HexPrinter::print(entry.content);
+    std::cout << "VCN:" << std::endl;
+    HexPrinter::print(entry.child_vcn);
+    std::cout << std::endl;
+    std::cout << std::endl;
+
     return entry;
 }
 
@@ -442,7 +461,7 @@ idxNode get_index_node(bool is_root) {
     global_reader->seek(offset, true);
     // Get entries from the node    
     while(true) {
-        idxEntry entry = get_index_entry(node, is_root);
+        idxEntry entry = get_index_entry(is_root);
         node.entries.push_back(entry);
         if(entry.head.flags & IDX_LAST || entry.head.length_stream == 0) break;      // It will still read the last entry (generally empty)
     }
