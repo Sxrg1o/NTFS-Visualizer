@@ -405,6 +405,7 @@ idxEntry get_index_entry(bool is_root) {
     // Strictly after processing the index node header, we should have the offset
     idxEntry entry;
     idxEntry_head head = get_index_entry_header();
+    uint64_t remaining = head.length_entry - head.length_stream - sizeof(idxEntry_head);
     
     // Process the index entry content depending on its type
     std::vector<uint8_t> content;
@@ -418,17 +419,13 @@ idxEntry get_index_entry(bool is_root) {
     if(head.flags & IDX_SUBNODE) {
         global_reader->read(vcn.data(), sizeof(uint64_t));
         entry.child_vcn = *reinterpret_cast<uint64_t*>(vcn.data());
+        remaining -= sizeof(uint64_t);
     }
 
     entry.head = head;
     entry.content = content;
 
     // We need to read the remaining
-
-    uint64_t remaining = head.length_entry - 16 - head.length_stream;
-    if(head.flags & IDX_SUBNODE) {
-        remaining -= 8;      // We need to read the child VCN
-    }
     if(remaining > 0) {
         std::vector<uint8_t> remaining_content;
         remaining_content.resize(remaining);
