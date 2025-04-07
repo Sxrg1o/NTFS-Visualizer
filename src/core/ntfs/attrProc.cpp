@@ -424,7 +424,11 @@ idxEntry get_index_entry(bool is_root) {
     entry.content = content;
 
     // We need to read the remaining
+
     uint64_t remaining = head.length_entry - 16 - head.length_stream;
+    if(head.flags & IDX_SUBNODE) {
+        remaining -= 8;      // We need to read the child VCN
+    }
     if(remaining > 0) {
         std::vector<uint8_t> remaining_content;
         remaining_content.resize(remaining);
@@ -444,9 +448,11 @@ idxEntry get_index_entry(bool is_root) {
     std::cout << std::endl;
     std::cout << "Content:" << std::endl;
     HexPrinter::print(entry.content);
-    std::cout << "VCN:" << std::endl;
-    HexPrinter::print(entry.child_vcn);
-    std::cout << std::endl;
+    if(head.flags & IDX_SUBNODE) {
+        std::cout << "Child VCN:" << std::endl;
+        HexPrinter::print(entry.child_vcn);
+        std::cout << std::endl;
+    }
     std::cout << std::endl;
 
     return entry;
@@ -542,18 +548,6 @@ idxRoot get_index(uint64_t entry_number, std::string name) {
     idxNode node = get_index_node(true);
     root.node = node;
 
-    // Print all index root
-    /*std::cout << "INDEX ROOT HEADER: " << std::endl;
-    HexPrinter::print(root_head);
-    std::cout << "INDEX ROOT NODE: " << std::endl;
-    HexPrinter::print(node.head);
-    for(idxEntry &entry : node.entries) {
-        std::cout << "INDEX ENTRY HEADER: " << std::endl;
-        HexPrinter::print(entry.head);
-        HexPrinter::print(entry.child_vcn);
-    }*/
-
-
     // Now we need to examine $INDEX_ALLOCATION nodes/records if it exists
     mftAttr *index_alloc_attr = find_attr_name(entry, ATTR_INDEX_ALLOCATION, name);
     if(index_alloc_attr != nullptr) {   
@@ -570,5 +564,6 @@ idxRoot get_index(uint64_t entry_number, std::string name) {
     return root;
 }
 
+// Process directory index
 
 
