@@ -434,23 +434,10 @@ idxEntry get_index_entry(bool is_root) {
 
     if(!is_root) {
         if(head.flags & IDX_SUBNODE) {        // If it has child, we must read it
-            std::cout << "Has child" << std::endl;
             idxNode child = get_index_node(is_root);
             entry.child = &child;
         }
     }
-
-    std::cout << "Head" << std::endl;
-    HexPrinter::print(entry.head);
-    std::cout << std::endl;
-    std::cout << "Content:" << std::endl;
-    HexPrinter::print(entry.content);
-    if(head.flags & IDX_SUBNODE) {
-        std::cout << "Child VCN:" << std::endl;
-        HexPrinter::print(entry.child_vcn);
-        std::cout << std::endl;
-    }
-    std::cout << std::endl;
 
     return entry;
 }
@@ -547,13 +534,29 @@ idxRoot get_index(uint64_t entry_number, std::string name) {
 
     // Now we need to examine $INDEX_ALLOCATION nodes/records if it exists
     mftAttr *index_alloc_attr = find_attr_name(entry, ATTR_INDEX_ALLOCATION, name);
+
+    std::vector<std::shared_ptr<idxNode>> owned_nodes;
+
     if(index_alloc_attr != nullptr) {   
         // We have to check the child nodes of the $INDEX_ROOT node
         for(idxEntry &entry : root.node.entries) {
             if(entry.head.flags & IDX_SUBNODE) {
                 // We have a child node, so we need to read it
                 idxRecord record = get_index_record(index_alloc_attr, entry_number, entry.child_vcn);
-                entry.child = &record.node;
+                idxNode node = record.node;
+                
+                auto node_ptr = std::make_shared<idxNode>(node);
+                entry.child = node_ptr.get();
+                owned_nodes.push_back(node_ptr);
+
+                std::cout << "Child node:" << std::endl;
+                for(idxEntry &child_entry : entry.child->entries) {
+                    uint64_t var = 0;
+                    for(int i = 0; i < 6; i++) {
+                        var |= static_cast<uint64_t>(child_entry.head.file_ref[i]) << (i * 8);
+                    }
+                    std::cout << var << std::endl;
+                }
             }
         }
     }
@@ -561,6 +564,6 @@ idxRoot get_index(uint64_t entry_number, std::string name) {
     return root;
 }
 
-// Process directory index
+
 
 

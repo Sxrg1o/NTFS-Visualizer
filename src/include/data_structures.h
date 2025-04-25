@@ -177,8 +177,9 @@ typedef struct {
 
 #pragma pack(push, 1)
 typedef struct {
-	uint64_t file_ref; 		// Only used for directory entries
-    uint16_t length_entry;	
+	uint8_t file_ref[6]; 		// Only used for directory entries
+    uint16_t reference;
+	uint16_t length_entry;	
     uint16_t length_stream;		// For directory entry (length of $FILE_NAME attribute)
     uint32_t flags;
 } idxEntry_head;
