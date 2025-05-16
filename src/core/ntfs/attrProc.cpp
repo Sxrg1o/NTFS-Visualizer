@@ -71,7 +71,7 @@ mftAttr* find_attribute(mftEntry &entry, uint32_t type, uint32_t data_stream) {
 // Getting information about an attribute (resident or non-resident -> runs, offsets, etc.)
 dataAttr read_data_attribute(const std::unique_ptr<Reader>& reader, mftAttr* attr, uint64_t entry_number) {
     dataAttr result;
-    uint64_t entry_offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + entry_number * 1024;
+    uint64_t entry_offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + entry_number * image.entry_size;
     result.is_resident = attr->header.resident_flag == ATTR_RESIDENT;
 
     if (result.is_resident) {
@@ -140,7 +140,7 @@ std::vector<uint8_t> read_data_portion(const std::unique_ptr<Reader>& reader, co
     }
     
     result.resize(real_size);
-    uint64_t entry_offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + entry_number * 1024;
+    uint64_t entry_offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + entry_number * image.entry_size;
     
     if (attr.is_resident) {
         // If the attribute is resident, read the data directly from the MFT entry
@@ -195,7 +195,7 @@ std::string get_file_name(mftEntry entry) {
         fileName file_name_struct;
         
         global_reader->seek(image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + 
-                          entry.number * 1024 + name_offset, false);
+                          entry.number * image.entry_size + name_offset, false);
         
         if (!StructReader::read(file_name_struct, global_reader.get())) {
             return "";
@@ -338,7 +338,7 @@ std::string get_attr_custom_name(mftAttr* attr, uint64_t entry_number) {
     int name_length = attr->header.name_length;
     if (name_length == 0) return "";
     
-    uint64_t offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + entry_number * 1024 + attr->offset + name_offset;
+    uint64_t offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + entry_number * image.entry_size + attr->offset + name_offset;
     global_reader->seek(offset, false);
     
     std::string name;
@@ -363,7 +363,7 @@ idxRoot_head read_index_root_header(mftAttr* attr, uint64_t entry_number) {
         return {};
     }
     
-    uint64_t entry_offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + entry_number * 1024;
+    uint64_t entry_offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + entry_number * image.entry_size;
     uint64_t attr_offset = entry_offset + attr->offset + attr->content.resident_attr.offset;
     
     global_reader->seek(attr_offset, false);
@@ -520,11 +520,14 @@ idxRoot get_index(uint64_t entry_number, std::string name) {
     idxRoot root;
 
     mftEntry entry = read_mft_entry(global_reader, entry_number);  
+    std::cout << "Read mft entry" << std::endl;
 
     mftAttr *index_root_attr = find_attr_name(entry, ATTR_INDEX_ROOT, name);
+    std::cout << "Find attr" << std::endl;
 
     std::string file_name = get_file_name(entry);       // We need this to differentiate $Quota $O and $ObjId $O indexes
     idxRoot_head root_head = read_index_root_header(index_root_attr, entry_number);
+    std::cout << "Read root head" << std::endl;
 
     root.head = root_head;
 

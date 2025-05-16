@@ -22,9 +22,20 @@ bool read_boot_sector(const std::unique_ptr<Reader>& reader) {
     image.bytes_x_sector = bs.bytes_x_sector;
     image.sectors_x_cluster = bs.sectors_x_cluster;
     image.cluster_MFT_start = bs.cluster_MFT_start;
-    image.entry_size = bs.entry_size;
     image.index_size = bs.index_size;
     image.sectors_x_volume = bs.sectors_x_volume;
+    
+    // Process entry size
+    int8_t signed_entry_size = static_cast<int8_t>(bs.entry_size); // Interpret as signed 
+
+    uint32_t real_entry_size;
+    if (signed_entry_size < 0) {
+        real_entry_size = 1 << -signed_entry_size; // 2^(-entry_size) for negative values
+    } else {
+        real_entry_size = signed_entry_size * image.bytes_x_sector * image.sectors_x_cluster; // entry_size in clusters
+    }
+
+    image.entry_size = real_entry_size;
 
     return true;
 }

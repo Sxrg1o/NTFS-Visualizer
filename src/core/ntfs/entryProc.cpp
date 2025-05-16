@@ -39,7 +39,7 @@ mftEntry read_mft_entry(const std::unique_ptr<Reader>& reader, uint64_t number) 
     mftEntry entry;
     mftEntryHeader header;
     // Offset to start of entry
-    uint64_t offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + number * 1024;
+    uint64_t offset = image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster + number * image.entry_size;
     uint64_t size;
     entry.number = number;
     reader->seek(offset, false);
@@ -54,7 +54,7 @@ mftEntry read_mft_entry(const std::unique_ptr<Reader>& reader, uint64_t number) 
 
     while(true) {
         mftAttr attr = read_attribute(reader);
-        attr.offset = offset - image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster - number * 1024;
+        attr.offset = offset - image.cluster_MFT_start * image.bytes_x_sector * image.sectors_x_cluster - number * image.entry_size;
         // Check if it's the last attribute (END_OF_ENTRY)
         if(attr.header.type == END_OF_ENTRY) break;
         reader->seek(offset + attr.header.length, false);
@@ -62,7 +62,7 @@ mftEntry read_mft_entry(const std::unique_ptr<Reader>& reader, uint64_t number) 
         offset += attr.header.length;
         size += attr.header.length;
     }
-    entry.free_space = 1024 - size;
+    entry.free_space = image.entry_size - size;
 
     return entry;
 }

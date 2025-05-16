@@ -17,12 +17,12 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
         return;
     }
 
-    mftEntry entry = read_mft_entry(global_reader, entry_number);
+    /*mftEntry entry = read_mft_entry(global_reader, entry_number);
     mftAttr* data_attr = find_attribute(entry, ATTR_STDINF, 0);  // Just for testing
     if (!data_attr) {
         std::cerr << "No attribute found in entry " << entry_number << std::endl;
         return;
-    }
+    }*/
 
     /*standardInfo info = get_stdinf_data(data_attr, entry_number);
     auto format_filetime = [](uint64_t filetime) {
@@ -76,12 +76,15 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
             }
             std::cout << ", Sparse: " << (run.is_sparse ? "Yes" : "No") << std::endl;
         }
-    }*/
+    }*/    
 
-    get_attr_def_info();
+    std::cout << "Boot sector:\n"; 
+    std::cout << "Entry size: " << image.entry_size << std::endl;
+
     get_volume_info();
+    get_attr_def_info();
 
-    std::vector<mftEntry> list = read_entries(global_reader, 20);
+    /*std::vector<mftEntry> list = read_entries(global_reader, 20);
     for(mftEntry entry : list) {
         mftAttr* stdinf_attr = find_attribute(entry, ATTR_STDINF, 0);
         standardInfo stdinf = get_stdinf_data(stdinf_attr, entry.number);
@@ -100,7 +103,7 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
             std::cout << "Attribute type: " << get_attr_name(attr.header.type) << " - " << attr.header.attr_id << " (" << get_attr_custom_name(&attr, entry.number) << ") " << (attr.header.resident_flag ? " (Non-resident)" : " (Resident)") << std::endl; 
         }        
         std::cout << std::endl;
-    }
+    }*/
 
     /*ClusterStatus status = analyze_clusters(0);
     std::cout << "Cluster status:\n";
@@ -144,12 +147,7 @@ void process_indexes(uint64_t entry_number) {
     std::cout << "Index tree:\n";
     std::cout << root.head.type << std::endl;
     idxNode root_node = root.node;
-    print_node(root_node);
-    // Print all the tree
-    /*std::cout << "Index tree:\n";
-    std::cout << root.head.type << std::endl;
-    idxNode root_node = root.node;
-    print_node(root_node);*/
+    //print_node(root_node);
 }
 
 int main(int argc, char* argv[]) {
