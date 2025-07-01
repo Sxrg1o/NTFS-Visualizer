@@ -424,6 +424,7 @@ idxEntry get_index_entry(bool is_root) {
 
     entry.head = head;
     entry.content = content;
+    entry.child = nullptr;
 
     // We need to read the remaining
     if(remaining > 0) {
@@ -434,8 +435,7 @@ idxEntry get_index_entry(bool is_root) {
 
     if(!is_root) {
         if(head.flags & IDX_SUBNODE) {        // If it has child, we must read it
-            idxNode child = get_index_node(is_root);
-            entry.child = &child;
+            entry.child = std::make_shared<idxNode>(get_index_node(is_root));
         }
     }
 
@@ -520,14 +520,11 @@ idxRoot get_index(uint64_t entry_number, std::string name) {
     idxRoot root;
 
     mftEntry entry = read_mft_entry(global_reader, entry_number);  
-    std::cout << "Read mft entry" << std::endl;
 
     mftAttr *index_root_attr = find_attr_name(entry, ATTR_INDEX_ROOT, name);
-    std::cout << "Find attr" << std::endl;
 
     std::string file_name = get_file_name(entry);       // We need this to differentiate $Quota $O and $ObjId $O indexes
     idxRoot_head root_head = read_index_root_header(index_root_attr, entry_number);
-    std::cout << "Read root head" << std::endl;
 
     root.head = root_head;
 
@@ -549,17 +546,8 @@ idxRoot get_index(uint64_t entry_number, std::string name) {
                 idxNode node = record.node;
                 
                 auto node_ptr = std::make_shared<idxNode>(node);
-                entry.child = node_ptr.get();
+                entry.child = node_ptr;
                 owned_nodes.push_back(node_ptr);
-
-                std::cout << "Child node:" << std::endl;
-                for(idxEntry &child_entry : entry.child->entries) {
-                    uint64_t var = 0;
-                    for(int i = 0; i < 6; i++) {
-                        var |= static_cast<uint64_t>(child_entry.head.file_ref[i]) << (i * 8);
-                    }
-                    std::cout << var << std::endl;
-                }
             }
         }
     }

@@ -37,7 +37,7 @@ typedef struct {
     idxEntry_head head;
     std::vector<uint8_t> content;       // Content will be processed depending on the type
     uint64_t child_vcn;
-    idxNode*  child;
+    std::shared_ptr<idxNode> child;
 } idxEntry;
 
 typedef struct idxNode {

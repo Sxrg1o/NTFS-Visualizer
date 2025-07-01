@@ -1,6 +1,7 @@
 #include <iostream>
 #include <iomanip>
 #include <memory>
+#include <cstring>
 #include "../include/data_structures.h"
 #include "../include/read.h"
 #include "../include/entryProc.h"
@@ -18,7 +19,7 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
     }
 
     /*mftEntry entry = read_mft_entry(global_reader, entry_number);
-    mftAttr* data_attr = find_attribute(entry, ATTR_STDINF, 0);  // Just for testing
+    mftAttr* data_attr = find_attribute(entry, ATTR_DATA, 0);  // Just for testing
     if (!data_attr) {
         std::cerr << "No attribute found in entry " << entry_number << std::endl;
         return;
@@ -46,7 +47,7 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
     std::cout << "Resident: " << (data.is_resident ? "Yes" : "No") << std::endl;
     std::cout << "Logical size: " << data.logical_size << " bytes" << std::endl;
 
-    std::vector<uint8_t> data_portion = read_data_portion(global_reader, data, 0, 200, entry_number);
+    std::vector<uint8_t> data_portion = read_data_portion(global_reader, data, 0, 500, entry_number);
     std::cout << "\nData content (hex):\n";
     for (size_t i = 0; i < data_portion.size(); ++i) {
         if (i > 0 && i % 16 == 0) std::cout << std::endl;
@@ -56,7 +57,7 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
     std::cout << std::dec << std::endl;
     std::cout << "\nData content (ascii):\n";
     for (size_t i = 0; i < data_portion.size(); ++i) {
-        if (i > 0 && i % 16 == 0) std::cout << std::endl;
+        if (i > 0 && i % 80 == 0) std::cout << std::endl;
         std::cout << static_cast<char>(data_portion[i]);
     }
     std::cout << std::dec << std::endl;
@@ -76,15 +77,15 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
             }
             std::cout << ", Sparse: " << (run.is_sparse ? "Yes" : "No") << std::endl;
         }
-    }*/    
+    }  */
 
-    std::cout << "Boot sector:\n"; 
-    std::cout << "Entry size: " << image.entry_size << std::endl;
+    //std::cout << "Boot sector:\n"; 
+    //std::cout << "Entry size: " << image.entry_size << std::endl;
 
     get_volume_info();
     get_attr_def_info();
 
-    /*std::vector<mftEntry> list = read_entries(global_reader, 20);
+    std::vector<mftEntry> list = read_entries(global_reader, 0);
     for(mftEntry entry : list) {
         mftAttr* stdinf_attr = find_attribute(entry, ATTR_STDINF, 0);
         standardInfo stdinf = get_stdinf_data(stdinf_attr, entry.number);
@@ -103,7 +104,7 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
             std::cout << "Attribute type: " << get_attr_name(attr.header.type) << " - " << attr.header.attr_id << " (" << get_attr_custom_name(&attr, entry.number) << ") " << (attr.header.resident_flag ? " (Non-resident)" : " (Resident)") << std::endl; 
         }        
         std::cout << std::endl;
-    }*/
+    }
 
     /*ClusterStatus status = analyze_clusters(0);
     std::cout << "Cluster status:\n";
@@ -122,12 +123,13 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
 }
 
 void print_node(idxNode node) {
-    std::cout << "INDEX NODE HEADER: " << std::endl;
-    std::cout <<  node.head.start_off << std::endl;
     for(idxEntry &entry : node.entries) {
-        std::cout << "INDEX ENTRY HEADER: " << std::endl;
         // File ref as a integer
-        std::cout << "File ref: " << entry.head.file_ref << " Length: " << entry.head.length_stream << std::endl; 
+        uint64_t file_ref_val = 0;
+        for(int i = 0; i < 6; i++) {
+            file_ref_val |= static_cast<uint64_t>(entry.head.file_ref[i]) << (i * 8);
+        }
+        std::cout << "File ref: " << file_ref_val << " Length: " << entry.head.length_stream << std::endl; 
         if(entry.head.length_stream > 0) {
             std::cout << "Entry content: " << std::endl;
             HexPrinter::print(entry.content);
@@ -144,10 +146,8 @@ void print_node(idxNode node) {
 
 void process_indexes(uint64_t entry_number) {
     idxRoot root = get_index(entry_number, "$I30");
-    std::cout << "Index tree:\n";
-    std::cout << root.head.type << std::endl;
     idxNode root_node = root.node;
-    //print_node(root_node);
+    print_node(root_node);
 }
 
 int main(int argc, char* argv[]) {
@@ -169,8 +169,8 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    //print_data_attribute(entry_number, attribute_type);
-    process_indexes(entry_number);
+    print_data_attribute(entry_number, attribute_type);
+    //process_indexes(entry_number);
 
     close_image();
 
