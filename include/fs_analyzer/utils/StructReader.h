@@ -1,10 +1,11 @@
 #pragma once
-#include "../core/read.h"
-#include "../ntfs/ntfs_structures.h"
+
 #include <type_traits>
 #include <memory>
 #include <iostream>
 #include <cstring>
+
+#include "../core/read.h"
 
 class StructReader {
 public:

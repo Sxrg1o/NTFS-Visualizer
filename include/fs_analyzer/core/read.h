@@ -35,29 +35,29 @@ public:
 class ImageReader : public Reader {
 private:
     std::fstream file;
-    int64_t currentPos;
+    int64_t current_pos;
 public:
-    ImageReader() : currentPos(0) {}
+    ImageReader() : current_pos(0) {}
     bool open(const std::string& path) override {
         file.open(path, std::ios::binary | std::ios::in);
-        currentPos = 0;
+        current_pos = 0;
         return file.is_open();
     }
     void close() override {
         file.close();
-        currentPos = 0;
+        current_pos = 0;
     }
     int64_t seek(int64_t offset, bool relative) override {
         if(relative) {
             file.seekg(offset, std::ios::cur);
             if (file.fail()) return -1;
-            currentPos += offset;
+            current_pos += offset;
         } else {
             file.seekg(offset, std::ios::beg);
             if (file.fail()) return -1;
-            currentPos = offset;
+            current_pos = offset;
         }
-        return currentPos;
+        return current_pos;
     }
     int64_t read(uint8_t* buffer, size_t size) override {
         if (!file.is_open()) {
@@ -69,25 +69,25 @@ public:
             std::cerr << "Error reading file" << std::endl;
             return -1;
         }
-        auto bytesRead = file.gcount();
-        currentPos += bytesRead;
-        return bytesRead;
+        auto bytes_read = file.gcount();
+        current_pos += bytes_read;
+        return bytes_read;
     }
     int64_t tell() const override {
-        return currentPos;
+        return current_pos;
     }
 };
 
 #ifdef _WIN32
 class PartitionReader : public Reader {
 private:
-    HANDLE hDevice;
-    int64_t currentPos;
+    HANDLE h_device;
+    int64_t current_pos;
 public:
-    PartitionReader() : hDevice(INVALID_HANDLE_VALUE), currentPos(0) {}
-    
+    PartitionReader() : h_device(INVALID_HANDLE_VALUE), current_pos(0) {}
+
     bool open(const std::string& path) override {
-        hDevice = CreateFileA(
+        h_device = CreateFileA(
             path.c_str(),
             GENERIC_READ,
             FILE_SHARE_READ | FILE_SHARE_WRITE,
@@ -96,60 +96,60 @@ public:
             FILE_ATTRIBUTE_NORMAL,
             NULL
         );
-        
-        currentPos = 0;
-        return hDevice != INVALID_HANDLE_VALUE;
+
+        current_pos = 0;
+        return h_device != INVALID_HANDLE_VALUE;
     }
-    
+
     void close() override {
-        if (hDevice != INVALID_HANDLE_VALUE) {
-            CloseHandle(hDevice);
-            hDevice = INVALID_HANDLE_VALUE;
+        if (h_device != INVALID_HANDLE_VALUE) {
+            CloseHandle(h_device);
+            h_device = INVALID_HANDLE_VALUE;
         }
-        currentPos = 0;
+        current_pos = 0;
     }
-    
+
     int64_t seek(int64_t offset, bool relative) override {
         LARGE_INTEGER liDistanceToMove;
         LARGE_INTEGER liNewFilePointer;
-        
+
         liDistanceToMove.QuadPart = offset;
-        
+
         DWORD moveMethod = relative ? FILE_CURRENT : FILE_BEGIN;
-        
-        if (!SetFilePointerEx(hDevice, liDistanceToMove, &liNewFilePointer, moveMethod)) {
+
+        if (!SetFilePointerEx(h_device, liDistanceToMove, &liNewFilePointer, moveMethod)) {
             return -1;
         }
-        
-        currentPos = liNewFilePointer.QuadPart;
-        return currentPos;
+
+        current_pos = liNewFilePointer.QuadPart;
+        return current_pos;
     }
-    
+
     int64_t read(uint8_t* buffer, size_t size) override {
         DWORD bytesRead = 0;
-        
-        if (!ReadFile(hDevice, buffer, static_cast<DWORD>(size), &bytesRead, NULL)) {
+
+        if (!ReadFile(h_device, buffer, static_cast<DWORD>(size), &bytesRead, NULL)) {
             return -1;
         }
-        
-        currentPos += bytesRead;
+
+        current_pos += bytesRead;
         return bytesRead;
     }
-    
+
     int64_t tell() const override {
-        return currentPos;
+        return current_pos;
     }
 };
 #else
 class PartitionReader : public Reader {
 private:
     int fd;
-    int64_t currentPos;
+    int64_t current_pos;
 public:
-    PartitionReader() : fd(-1), currentPos(0) {}
+    PartitionReader() : fd(-1), current_pos(0) {}
     bool open(const std::string& path) override {
         fd = ::open(path.c_str(), O_RDONLY);
-        currentPos = 0;
+        current_pos = 0;
         return fd != -1;
     }
     void close() override {
@@ -157,37 +157,37 @@ public:
             ::close(fd);
             fd = -1;
         }
-        currentPos = 0;
+        current_pos = 0;
     }
     int64_t seek(int64_t offset, bool relative) override {
         if (relative) {
-            auto newPos = ::lseek(fd, offset, SEEK_CUR);
-            if (newPos == -1) return -1;
-            currentPos = newPos;
+            auto new_pos = ::lseek(fd, offset, SEEK_CUR);
+            if (new_pos == -1) return -1;
+            current_pos = new_pos;
         } else {
-            auto newPos = ::lseek(fd, offset, SEEK_SET);
-            if (newPos == -1) return -1;
-            currentPos = newPos;
+            auto new_pos = ::lseek(fd, offset, SEEK_SET);
+            if (new_pos == -1) return -1;
+            current_pos = new_pos;
         }
-        return currentPos;
+        return current_pos;
     }
     int64_t read(uint8_t* buffer, size_t size) override {
-        auto bytesRead = ::read(fd, buffer, size);
-        if (bytesRead > 0) {
-            currentPos += bytesRead;
+        auto bytes_read = ::read(fd, buffer, size);
+        if (bytes_read > 0) {
+            current_pos += bytes_read;
         }
-        return bytesRead;
+        return bytes_read;
     }
     int64_t tell() const override {
-        return currentPos;
+        return current_pos;
     }
 };
 #endif
 
 class ReaderFactory {
 public:
-    static std::unique_ptr<Reader> createReader(bool isPartition) {
-        if (isPartition) {
+    static std::unique_ptr<Reader> createReader(bool is_partition) {
+        if (is_partition) {
             return std::make_unique<PartitionReader>();
         }
         return std::make_unique<ImageReader>();

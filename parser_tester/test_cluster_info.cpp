@@ -2,13 +2,12 @@
 #include <iomanip>
 #include <memory>
 #include <cstring>
-#include "../include/data_structures.h"
-#include "../include/read.h"
-#include "../include/entryProc.h"
-#include "../include/attrProc.h"
-#include "../include/HexPrinter.h"
-#include "../include/imageFunc.h"
-#include "../include/clusterProc.h"
+#include "../include/fs_analyzer/ntfs/ntfs_structures.h"
+#include "../include/fs_analyzer/core/read.h"
+#include "../include/fs_analyzer/ntfs/entryProc.h"
+#include "../include/fs_analyzer/ntfs/attrProc.h"
+#include "../include/fs_analyzer/utils/HexPrinter.h"
+#include "../include/fs_analyzer/ntfs/clusterProc.h"
 
 /** Comentar líneas referentes a pybind para compilar **/
 
@@ -32,7 +31,7 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
         const uint64_t WINDOWS_TICK = 10000000;
         const uint64_t SEC_TO_UNIX_EPOCH = 11644473600LL;
         time_t timestamp = (filetime / WINDOWS_TICK - SEC_TO_UNIX_EPOCH);
-        
+
         char buffer[30];
         struct tm* timeinfo = localtime(&timestamp);
         strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", timeinfo);
@@ -51,7 +50,7 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
     std::cout << "\nData content (hex):\n";
     for (size_t i = 0; i < data_portion.size(); ++i) {
         if (i > 0 && i % 16 == 0) std::cout << std::endl;
-        std::cout << std::hex << std::setw(2) << std::setfill('0') 
+        std::cout << std::hex << std::setw(2) << std::setfill('0')
                   << static_cast<int>(data_portion[i]) << " ";
     }
     std::cout << std::dec << std::endl;
@@ -67,7 +66,7 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
         for (const auto& run : data.runs) {
             std::cout << "VCN Start/End: " << data_attr->content.non_resident_attr.VCN_start << "/" << data_attr->content.non_resident_attr.VCN_end << std::endl;
             std::cout << "Non-resident data offset: " << data_attr->content.non_resident_attr.offset << std::endl;
-            std::cout << " Cluster count: " << run.cluster_count 
+            std::cout << " Cluster count: " << run.cluster_count
                       << ", Offset: " << run.cluster_offset << std::endl;
             uint64_t start_cluster = run.cluster_offset / image.bytes_x_sector / image.sectors_x_cluster;
             std::cout << " Clusters: ";
@@ -79,7 +78,7 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
         }
     }  */
 
-    //std::cout << "Boot sector:\n"; 
+    //std::cout << "Boot sector:\n";
     //std::cout << "Entry size: " << image.entry_size << std::endl;
 
     get_volume_info();
@@ -98,11 +97,11 @@ void print_data_attribute(uint64_t entry_number, uint64_t attribute_type) {
         } else {
             data_size = data_attr->content.non_resident_attr.actual_size;
         }
-        
+
         std::cout << std::left << std::setw(5) << entry.number << std::setw(20) << get_file_name(entry) << std::setw(10) << data_size << std::right << get_file_permissions_string(stdinf.dos_perms) << std::endl;
         for(mftAttr &attr : entry.attrs) {
-            std::cout << "Attribute type: " << get_attr_name(attr.header.type) << " - " << attr.header.attr_id << " (" << get_attr_custom_name(&attr, entry.number) << ") " << (attr.header.resident_flag ? " (Non-resident)" : " (Resident)") << std::endl; 
-        }        
+            std::cout << "Attribute type: " << get_attr_name(attr.header.type) << " - " << attr.header.attr_id << " (" << get_attr_custom_name(&attr, entry.number) << ") " << (attr.header.resident_flag ? " (Non-resident)" : " (Resident)") << std::endl;
+        }
         std::cout << std::endl;
     }
 
@@ -129,7 +128,7 @@ void print_node(idxNode node) {
         for(int i = 0; i < 6; i++) {
             file_ref_val |= static_cast<uint64_t>(entry.head.file_ref[i]) << (i * 8);
         }
-        std::cout << "File ref: " << file_ref_val << " Length: " << entry.head.length_stream << std::endl; 
+        std::cout << "File ref: " << file_ref_val << " Length: " << entry.head.length_stream << std::endl;
         if(entry.head.length_stream > 0) {
             std::cout << "Entry content: " << std::endl;
             HexPrinter::print(entry.content);

@@ -1,4 +1,8 @@
 #include <cstdint>
+#include <vector>
+#include <unordered_map>
+#include <memory>
+#include <string>
 #ifndef NTFS_STRUCTURES_H
 #define NTFS_STRUCTURES_H
 
@@ -400,13 +404,83 @@ typedef struct {
 #define CORRUPT 0x00000400
 #define PENDING_DELETES 0x00000800
 
+/**** Complete data structures for NTFS ****/
+
+struct ClusterStatus {
+    enum Type {
+        FREE = 0,
+        USED = 1,
+        BAD = 2
+    };
+    std::vector<Type> clusters;
+};
+
 typedef struct {
-    uint16_t bytes_x_sector;
-    uint8_t sectors_x_cluster;
-    uint64_t cluster_MFT_start;
-    uint64_t sectors_x_volume;
+    MFTAttrHeader header;
+    uint64_t offset;   // Offset from beginning of entry
+    union {
+        ResidentData resident_attr;
+        NonResidentData non_resident_attr;
+    } content;
+} MFTAttr;
+
+typedef struct {
+    MFTEntryHeader header;
+    std::vector<MFTAttr> attrs;
+    uint64_t free_space;
+    uint64_t number;
+} MFTEntry;
+
+struct IdxNode;
+
+typedef struct {
+    int64_t cluster_offset;
+    uint64_t cluster_count;
+    bool is_sparse;
+} DataRun;
+
+typedef struct {
+    bool is_resident;
+    uint64_t resident_offset;
+    uint64_t logical_size;
+    std::vector<DataRun> runs;
+} DataAttr;
+
+typedef struct {
+    std::string name;
+    uint32_t flags;
+    uint64_t min_size;
+    uint64_t max_size;
+} AttrDefEntry;
+
+// B-Tree nodes with specific types
+typedef struct {
+    IdxEntryHead head;
+    std::vector<uint8_t> content;       // Content will be processed depending on the type
+    uint64_t child_vcn;
+    std::shared_ptr<IdxNode> child;
+} IdxEntry;
+
+typedef struct IdxNode {
+    IdxNodeHead head;
+    std::vector<IdxEntry> entries;
+} IdxNode;
+
+typedef struct {
+    IdxRecordHead head;
+    IdxNode node;
+} IdxRecord;
+
+typedef struct {
+    IdxRootHead head;
+    IdxNode node; // Always has just one node (root)
+} IdxRoot;
+
+typedef struct {
+    BootSector boot_sector_info;
     uint32_t entry_size;
-    uint8_t index_size;
+    VolumeInfoAttr volume_info;
+    std::unordered_map<uint32_t, AttrDefEntry> attribute_definitions;
 } NTFSImage;
 
 #endif
