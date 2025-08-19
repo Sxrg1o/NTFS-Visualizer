@@ -1,42 +1,64 @@
 # Compiler and flags
 CXX = g++
-CXXFLAGS = -Wall -Wextra -std=c++14 -I../include
+CXXFLAGS = -Wall -Wextra -std=c++17 -g
 
-# Directories
-SRC_DIR = ..
-CORE_DIR = $(SRC_DIR)/core
-INCLUDE_DIR = $(SRC_DIR)/include
-TEST_DIR = .
+# Dir for building
+BUILD_DIR = build
 
-# Source files
-CORE_SOURCES = $(CORE_DIR)/imageReader/imageFunc.cpp \
-               $(CORE_DIR)/ntfs/attrProc.cpp \
-               $(CORE_DIR)/ntfs/clusterProc.cpp \
-               $(CORE_DIR)/ntfs/entryProc.cpp
+PROJECT_ROOT = ..
+INCLUDE_PATH = -I$(PROJECT_ROOT)/include
 
-TEST_SOURCES = $(TEST_DIR)/test_cluster_info.cpp
+LIB_NAME = libfs_analyzer.a
+TARGET = parser_tester
 
-# Object files
-CORE_OBJECTS = $(CORE_SOURCES:.cpp=.o)
-TEST_OBJECTS = $(TEST_SOURCES:.cpp=.o)
+LIB_SOURCES = \
+	$(PROJECT_ROOT)/src/core/dispatcher.cpp \
+	$(PROJECT_ROOT)/src/fs_modules/ntfs/attrProc.cpp \
+	$(PROJECT_ROOT)/src/fs_modules/ntfs/clusterProc.cpp \
+	$(PROJECT_ROOT)/src/fs_modules/ntfs/entryProc.cpp \
+	$(PROJECT_ROOT)/src/fs_modules/ntfs/bootProc.cpp \
+	$(PROJECT_ROOT)/src/fs_modules/ntfs/idxProc.cpp
 
-# Target executable
-TARGET = test
+TEST_SRC = test_cluster_info.cpp
 
-# Default target
-all: $(TARGET)
+LIB_OBJECTS = $(addprefix $(BUILD_DIR)/, $(notdir $(LIB_SOURCES:.cpp=.o)))
+TEST_OBJECT = $(addprefix $(BUILD_DIR)/, $(notdir $(TEST_SRC:.cpp=.o)))
 
-# Linking the executable
-$(TARGET): $(CORE_OBJECTS) $(TEST_OBJECTS)
-	$(CXX) $(CXXFLAGS) -o $@ $^
+LIB_ARCHIVE = $(BUILD_DIR)/$(LIB_NAME)
+EXECUTABLE = $(BUILD_DIR)/$(TARGET)
 
-# Compile source files
-%.o: %.cpp
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+# Rules
 
-# Clean target
+# Default
+all: $(EXECUTABLE)
+
+# Rule for linking executable
+$(EXECUTABLE): $(TEST_OBJECT) $(LIB_ARCHIVE)
+	@echo "==> Linking executable: $@"
+	$(CXX) $(CXXFLAGS) -o $@ $(TEST_OBJECT) $(LIB_ARCHIVE)
+
+# Rule for just creating the .a
+$(LIB_ARCHIVE): $(LIB_OBJECTS)
+	@echo "==> Creating static library: $@"
+	ar rcs $@ $^
+
+$(BUILD_DIR)/%.o: $(PROJECT_ROOT)/src/core/%.cpp
+	@mkdir -p $(BUILD_DIR)
+	@echo "==> Compiling: $<"
+	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
+
+$(BUILD_DIR)/%.o: $(PROJECT_ROOT)/src/fs_modules/ntfs/%.cpp
+	@mkdir -p $(BUILD_DIR)
+	@echo "==> Compiling: $<"
+	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
+
+$(BUILD_DIR)/%.o: %.cpp
+	@mkdir -p $(BUILD_DIR)
+	@echo "==> Compiling: $<"
+	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
+
 clean:
-	rm -f $(CORE_OBJECTS) $(TEST_OBJECTS) $(TARGET)
+	@echo "==> Cleaning build directory..."
+	rm -rf $(BUILD_DIR)
 
-# Phony targets
 .PHONY: all clean

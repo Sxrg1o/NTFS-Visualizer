@@ -6,5 +6,5 @@
 
 #include "context.h"
 
-std::unique_ptr<FileSystemContext> createFileSystemContext(const std::string& file_path, bool is_partition);
+std::unique_ptr<FileSystemContext> create_context(const std::string& file_path, bool is_partition);
 FSType identify_filesystem(FileSystemContext& context);

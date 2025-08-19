@@ -103,8 +103,8 @@ std::vector<bool> get_entries_status(FileSystemContext& context, uint64_t start,
 }
 
 // Reading MTF entries 10 by 10
-std::vector<MFTEntry> read_entries(FileSystemContext& context, uint64_t start) {
-    auto status = get_entries_status(context, start, 10);
+std::vector<MFTEntry> read_entries(FileSystemContext& context, uint64_t start, int count) {
+    auto status = get_entries_status(context, start, count);
     std::vector<MFTEntry> entries;
     for(uint64_t i = 0; i < status.size(); i++) {
         if (status[i]) {

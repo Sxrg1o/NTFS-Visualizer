@@ -2,80 +2,10 @@
 
 #include "../../../include/fs_analyzer/ntfs/clusterProc.h"
 #include "../../../include/fs_analyzer/core/context.h"
-#include "../../../include/fs_analyzer/utils/StructReader.h"
 #include "../../../include/fs_analyzer/utils/HexPrinter.h"
 #include "../../../include/fs_analyzer/ntfs/ntfs_structures.h"
 #include "../../../include/fs_analyzer/ntfs/entryProc.h"
 #include "../../../include/fs_analyzer/ntfs/attrProc.h"
-
-/*****  Reading boot sector  *****/
-
-// Reading boot sector and storing some information in the global image struct
-bool read_boot_sector(FileSystemContext& context) {
-    BootSector bs = {};
-    context.reader->seek(0, false);    // Boot sector always at offset 0 (cluster 0 sector 0)
-    if (!StructReader::read(bs, context.reader.get())) {
-        std::cerr << "Error reading file/partition" << std::endl;
-        return false;
-    }
-
-    if(!std::holds_alternative<NTFSImage>(context.metadata)) return false;
-
-    auto &image_meta = std::get<NTFSImage>(context.metadata);
-    image_meta.boot_sector_info = bs;
-
-    // Process entry size
-    int8_t signed_entry_size = static_cast<int8_t>(bs.entry_size); // Interpret as signed
-
-    uint32_t real_entry_size;
-    if (signed_entry_size < 0) {
-        real_entry_size = 1 << -signed_entry_size; // 2^(-entry_size) for negative values
-    } else {
-        real_entry_size = signed_entry_size * image_meta.boot_sector_info.bytes_x_sector
-            * image_meta.boot_sector_info.sectors_x_cluster; // entry_size in clusters
-    }
-
-    image_meta.entry_size = real_entry_size;
-
-    return true;
-}
-
-/*py::dict boot_sector_dict(FileSystemContext& context) {
-    const auto& image_meta = std::get<NTFSImage>(context.metadata);
-    const auto& bs = image_meta.boot_sector_info;
-    py::dict result;
-
-    // Convert jump instruction to hex string
-    std::stringstream ss;
-    ss << std::hex << std::uppercase;
-    for(int i = 0; i < 3; i++) {
-        ss << std::setw(2) << std::setfill('0') << static_cast<int>(bs.jump_instruction[i]) << " ";
-    }
-
-    result["jump_instruction"] = ss.str();
-    result["oem_name"] = std::string(reinterpret_cast<char*>(&bs.oem_name), 8);
-    result["bytes_x_sector"] = bs.bytes_x_sector;
-    result["sectors_x_cluster"] = static_cast<int>(bs.sectors_x_cluster);
-    result["reserved_sectors"] = bs.reserved_sectors;
-    result["media_descriptor"] = static_cast<std::string>(std::to_string(bs.media_descriptor));
-    result["sectors_x_volume"] = bs.sectors_x_volume;
-    result["cluster_MFT_start"] = bs.cluster_MFT_start;
-    result["cluster_MFTMirr_start"] = bs.cluster_MFTMirr_start;
-    result["entry_size"] = static_cast<int>(bs.entry_size);
-    result["index_size"] = static_cast<int>(bs.index_size);
-    result["serial_number"] = bs.serial_number;
-
-    return result;
-}*/
-
-// Raw boot sector
-std::string boot_sector_hex(FileSystemContext& context) {
-    const auto& image_meta = std::get<NTFSImage>(context.metadata);
-    const auto& bs = image_meta.boot_sector_info;
-    std::stringstream ss;
-    HexPrinter::print(bs, ss);
-    return ss.str();
-}
 
 /*****  Reading cluster info  *****/
 
