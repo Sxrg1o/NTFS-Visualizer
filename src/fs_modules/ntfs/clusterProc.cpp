@@ -1,41 +1,38 @@
-#include "../../include/structReader.h"
-#include "../../include/read.h"
-#include "../../include/data_structures.h"
-#include "../../include/clusterProc.h"
-#include "../../include/HexPrinter.h"
-#include "../../include/entryProc.h"
-#include "../../include/attrProc.h"
+#include "../../../include/fs_analyzer/ntfs/clusterProc.h"
+#include "../../../include/fs_analyzer/core/context.h"
+#include "../../../include/fs_analyzer/utils/structReader.h"
+#include "../../../include/fs_analyzer/utils/HexPrinter.h"
 #include <vector>
-
-ntfsImage image = {};
-bootSector bs = {};
 
 /*****  Reading boot sector  *****/
 
 // Reading boot sector and storing some information in the global image struct
-bool read_boot_sector(const std::unique_ptr<Reader>& reader) {
-    reader->seek(0, false);    // Boot sector always at offset 0 (cluster 0 sector 0)
-    if (!StructReader::read(bs, reader.get())) {
-        std::cerr << "Error reading file/partition" << std::endl; 
+bool read_boot_sector(FileSystemContext& context) {
+    BootSector bs = {};
+    context.reader->seek(0, false);    // Boot sector always at offset 0 (cluster 0 sector 0)
+    if (!StructReader::read(bs, context.reader.get())) {
+        std::cerr << "Error reading file/partition" << std::endl;
         return false;
     }
-    image.bytes_x_sector = bs.bytes_x_sector;
-    image.sectors_x_cluster = bs.sectors_x_cluster;
-    image.cluster_MFT_start = bs.cluster_MFT_start;
-    image.index_size = bs.index_size;
-    image.sectors_x_volume = bs.sectors_x_volume;
-    
+
+    auto &image_meta = std::get<NTFSImage>(context.metadata);
+    image_meta.bytes_x_sector = bs.bytes_x_sector;
+    image_meta.sectors_x_cluster = bs.sectors_x_cluster;
+    image_meta.cluster_MFT_start = bs.cluster_MFT_start;
+    image_meta.index_size = bs.index_size;
+    image_meta.sectors_x_volume = bs.sectors_x_volume;
+
     // Process entry size
-    int8_t signed_entry_size = static_cast<int8_t>(bs.entry_size); // Interpret as signed 
+    int8_t signed_entry_size = static_cast<int8_t>(bs.entry_size); // Interpret as signed
 
     uint32_t real_entry_size;
     if (signed_entry_size < 0) {
         real_entry_size = 1 << -signed_entry_size; // 2^(-entry_size) for negative values
     } else {
-        real_entry_size = signed_entry_size * image.bytes_x_sector * image.sectors_x_cluster; // entry_size in clusters
+        real_entry_size = signed_entry_size * image_meta.bytes_x_sector * image_meta.sectors_x_cluster; // entry_size in clusters
     }
 
-    image.entry_size = real_entry_size;
+    image_meta.entry_size = real_entry_size;
 
     return true;
 }
@@ -52,7 +49,7 @@ bool read_boot_sector(const std::unique_ptr<Reader>& reader) {
     for(int i = 0; i < 3; i++) {
         ss << std::setw(2) << std::setfill('0') << static_cast<int>(bs.jump_instruction[i]) << " ";
     }
-    
+
     result["jump_instruction"] = ss.str();
     result["oem_name"] = std::string(reinterpret_cast<char*>(&bs.oem_name), 8);
     result["bytes_x_sector"] = bs.bytes_x_sector;
@@ -91,14 +88,14 @@ ClusterStatus analyze_clusters(uint64_t chunk) {
     uint64_t start_cluster = chunk * CLUSTERS_X_CHUNK;
     uint64_t end_cluster = std::min(start_cluster + CLUSTERS_X_CHUNK, total_clusters);
     uint64_t clusters_this_chunk = end_cluster - start_cluster;
-    
+
     // Read $Bitmap file
     mftEntry bitmap_entry = read_mft_entry(global_reader, MDF_BITMAP);
     mftAttr *data_attr = find_attribute(bitmap_entry, ATTR_DATA, 0);
     dataAttr bitmap_data = read_data_attribute(global_reader, data_attr, MDF_BITMAP);
-    
+
     uint64_t start_byte = start_cluster / 8;
-    
+
     // LReading $DATA from the bitmap
     std::vector<uint8_t> bitmap_portion = read_data_portion(global_reader, bitmap_data, chunk, clusters_this_chunk, MDF_BITMAP);
 
@@ -107,12 +104,12 @@ ClusterStatus analyze_clusters(uint64_t chunk) {
         return status;
     }
     status.clusters.resize(clusters_this_chunk);
-    
+
     for (uint64_t i = 0; i < clusters_this_chunk; i++) {
         uint64_t current_cluster = start_cluster + i;
-        uint64_t byte_pos = (current_cluster / 8) - start_byte; 
+        uint64_t byte_pos = (current_cluster / 8) - start_byte;
         uint8_t bit_pos = current_cluster % 8;
-        
+
         bool is_allocated = (bitmap_portion[byte_pos] & (1 << bit_pos)) != 0;
         status.clusters[i] = is_allocated ? ClusterStatus::USED : ClusterStatus::FREE;
     }
@@ -127,8 +124,8 @@ ClusterStatus analyze_clusters(uint64_t chunk) {
 
     for (const auto& run : bad_clus_data.runs) {
         if (run.cluster_count == 0) continue;       // Ignore sparse runs ($BadClus's $DATA -> $Bad attribute is sparse)
-        
-        if (run.cluster_offset != 0) {      
+
+        if (run.cluster_offset != 0) {
             physical_cluster += run.cluster_offset;
             uint64_t run_start = physical_cluster;
             uint64_t run_end = run_start + run.cluster_count;
@@ -160,9 +157,8 @@ std::string get_cluster_raw(std::unique_ptr<Reader>& reader, uint64_t cluster) {
     reader->seek(offset, false);
     data.resize(size);
     reader->read(data.data(), size);
-    
+
     std::stringstream ss;
     HexPrinter::print(data, ss);
     return ss.str();
 }
-

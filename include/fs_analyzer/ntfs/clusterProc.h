@@ -3,8 +3,8 @@
 
 #include <memory>
 //#include <pybind11/pybind11.h>
-#include "data_structures.h"
-#include "read.h"
+#include "ntfs_structures.h"
+#include "../core/read.h"
 
 //namespace py = pybind11;
 
@@ -24,7 +24,5 @@ bool read_boot_sector(const std::unique_ptr<Reader>&);
 std::string boot_sector_hex();
 ClusterStatus analyze_clusters(uint64_t);
 std::string get_cluster_raw(std::unique_ptr<Reader>&, uint64_t);
-
-extern std::unique_ptr<Reader> global_reader;
 
 #endif
