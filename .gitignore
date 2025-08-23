@@ -5,3 +5,5 @@ __pycache__
 *.o
 .ropeproject/
 *.a
+.zed
+.clangd

@@ -1,14 +1,10 @@
 #ifndef ATTR_PROC_H
 #define ATTR_PROC_H
 
-//#include <pybind11/pybind11.h>
-
 #include "ntfs_structures.h"
 #include "../core/read.h"
 #include "entryProc.h"
 #include "clusterProc.h"
-
-//namespace py = pybind11;
 
 uint64_t read_var_length_number(const uint8_t*, uint8_t);
 MFTAttr* find_attribute(MFTEntry &, uint32_t, uint32_t);

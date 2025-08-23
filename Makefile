@@ -1,62 +1,67 @@
-# Variables
-PYTHON = python3
-VENV = .venv/bin/python
 CXX = g++
-CXXFLAGS = -Wall -std=c++17 -fvisibility=default -Iinclude $(shell python3 -m pybind11 --includes)
-TARGET = proyecto
-SRC_DIR = src/core
-INCLUDE_DIR = include
-BINDINGS_DIR = bindings
-GUI_DIR = src/gui
-ASSETS_DIR = assets
+CXXFLAGS = -Wall -Wextra -std=c++17 -g -fPIC
 
-# Archivos fuente
-CORE_SRCS = $(wildcard $(SRC_DIR)/*.cpp)
-READER_SRCS = $(wildcard $(SRC_DIR)/imageReader/*.cpp)
-NTFS_SRCS = $(wildcard $(SRC_DIR)/ntfs/*.cpp)
-SRCS = $(CORE_SRCS) $(READER_SRCS) $(NTFS_SRCS)
+PYBIND_INCLUDES = $(shell python3 -m pybind11 --includes)
+CXXFLAGS += $(PYBIND_INCLUDES)
 
-# Nombre del módulo de Python
+INCLUDE_PATH = -Iinclude
+VENV_PYTHON = .venv/bin/python
 MODULE_NAME = bindings
+MODULE = $(MODULE_NAME)$(shell python3-config --extension-suffix)
 
-# Obtener el directorio actual
-CURRENT_DIR = $(shell pwd)
+SRCS = \
+	src/core/dispatcher.cpp \
+	src/fs_modules/ntfs/attrProc.cpp \
+	src/fs_modules/ntfs/bootProc.cpp \
+	src/fs_modules/ntfs/clusterProc.cpp \
+	src/fs_modules/ntfs/entryProc.cpp \
+	src/fs_modules/ntfs/idxProc.cpp \
+	src/bindings/api.cpp
 
-# Objetivos principales
-all: c-build run
+VPATH = src/core:src/fs_modules/ntfs:src/bindings
 
-# Compilar el código C++ y los bindings
-c-build: $(BINDINGS_DIR)
-	$(CXX) $(CXXFLAGS) -shared -fPIC $(SRCS) -o $(BINDINGS_DIR)/$(MODULE_NAME)$(shell python3-config --extension-suffix)
+OBJ_DIR = bindings/obj
 
-$(BINDINGS_DIR):
-	mkdir -p $(BINDINGS_DIR)
-
-# Ejecutar la aplicación Python
-run:
-	PYTHONPATH=$(CURRENT_DIR):$(CURRENT_DIR)/$(BINDINGS_DIR) $(VENV) $(GUI_DIR)/main_window.py
-
-# Limpiar archivos generados
-clean:
-	rm -f $(TARGET)
-	rm -rf **pycache**
-	rm -rf $(BINDINGS_DIR)/__pycache__
-	rm -f $(BINDINGS_DIR)/$(MODULE_NAME).so
-
-# Crear el entorno virtual
-venv:
-	python3 -m venv .venv
-	$(VENV) -m pip install --upgrade pip
-	$(VENV) -m pip install -r requirements.txt
-
-# Ayuda
-help:
-	@echo "Opciones disponibles:"
-	@echo "  make all       - Compila y ejecuta el proyecto"
-	@echo "  make c-build   - Compila el código C++"
-	@echo "  make run       - Ejecuta la aplicación Python"
-	@echo "  make clean     - Limpia archivos generados"
-	@echo "  make venv      - Crea y configura el entorno virtual"
-	@echo "  make help      - Muestra esta ayuda"
+OBJS = $(addprefix $(OBJ_DIR)/, $(notdir $(SRCS:.cpp=.o)))
 
 .PHONY: all c-build run clean venv help
+
+all: c-build run
+
+c-build: $(MODULE)
+	@echo "✅ Módulo de C++ compilado y listo."
+
+$(MODULE): $(OBJS)
+	@echo "==> Enlazando el módulo de Python: $@"
+	$(CXX) $(CXXFLAGS) -shared -o $@ $^
+
+$(OBJ_DIR)/%.o: %.cpp
+	@mkdir -p $(OBJ_DIR)
+	@echo "==> Compilando: $<"
+	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
+
+run:
+	@echo "🚀 Ejecutando la aplicación..."
+	$(VENV_PYTHON) gui/main_window.py
+
+clean:
+	@echo "🧹 Limpiando el proyecto..."
+	rm -rf $(OBJ_DIR) $(MODULE)
+	find . -type d -name "__pycache__" -exec rm -rf {} +
+
+venv:
+	@echo "🐍 Creando entorno virtual..."
+	python3 -m venv .venv
+	$(VENV_PYTHON) -m pip install --upgrade pip
+	$(VENV_PYTHON) -m pip install pybind11 PyQt6
+
+help:
+	@echo "Uso: make [opción]"
+	@echo ""
+	@echo "Opciones disponibles:"
+	@echo "  all        - Compila el C++ y ejecuta la GUI."
+	@echo "  c-build    - Compila solo el módulo de C++."
+	@echo "  run        - Ejecuta la GUI (asume que ya está compilado)."
+	@echo "  clean      - Elimina todos los archivos generados."
+	@echo "  venv       - Crea el entorno virtual e instala las dependencias."
+	@echo "  help       - Muestra esta ayuda."

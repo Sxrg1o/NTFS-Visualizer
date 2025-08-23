@@ -147,6 +147,8 @@ IdxRoot get_index(FileSystemContext& context, uint64_t entry_number, std::string
 
     MFTAttr *index_root_attr = find_attr_name(context, entry, ATTR_INDEX_ROOT, name);
 
+    if(index_root_attr == nullptr) return root;
+
     std::string file_name = get_file_name(context, entry);       // We need this to differentiate $Quota $O and $ObjId $O indexes
     IdxRootHead root_head = read_index_root_header(context, index_root_attr, entry_number);
 

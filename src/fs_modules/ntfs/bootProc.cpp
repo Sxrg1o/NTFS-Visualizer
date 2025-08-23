@@ -1,7 +1,6 @@
 #include "../../../include/fs_analyzer/ntfs/clusterProc.h"
 #include "../../../include/fs_analyzer/core/context.h"
 #include "../../../include/fs_analyzer/utils/StructReader.h"
-#include "../../../include/fs_analyzer/utils/HexPrinter.h"
 #include "../../../include/fs_analyzer/ntfs/ntfs_structures.h"
 #include "../../../include/fs_analyzer/ntfs/attrProc.h"
 
@@ -37,43 +36,10 @@ bool read_boot_sector(FileSystemContext& context) {
     return true;
 }
 
-/*py::dict boot_sector_dict(FileSystemContext& context) {
+BootSector get_boot_sector(FileSystemContext& context) {
     const auto& image_meta = std::get<NTFSImage>(context.metadata);
-    const auto& bs = image_meta.boot_sector_info;
-    py::dict result;
-
-    // Convert jump instruction to hex string
-    std::stringstream ss;
-    ss << std::hex << std::uppercase;
-    for(int i = 0; i < 3; i++) {
-        ss << std::setw(2) << std::setfill('0') << static_cast<int>(bs.jump_instruction[i]) << " ";
-    }
-
-    result["jump_instruction"] = ss.str();
-    result["oem_name"] = std::string(reinterpret_cast<char*>(&bs.oem_name), 8);
-    result["bytes_x_sector"] = bs.bytes_x_sector;
-    result["sectors_x_cluster"] = static_cast<int>(bs.sectors_x_cluster);
-    result["reserved_sectors"] = bs.reserved_sectors;
-    result["media_descriptor"] = static_cast<std::string>(std::to_string(bs.media_descriptor));
-    result["sectors_x_volume"] = bs.sectors_x_volume;
-    result["cluster_MFT_start"] = bs.cluster_MFT_start;
-    result["cluster_MFTMirr_start"] = bs.cluster_MFTMirr_start;
-    result["entry_size"] = static_cast<int>(bs.entry_size);
-    result["index_size"] = static_cast<int>(bs.index_size);
-    result["serial_number"] = bs.serial_number;
-
-    return result;
-}*/
-
-// Raw boot sector
-std::string boot_sector_hex(FileSystemContext& context) {
-    const auto& image_meta = std::get<NTFSImage>(context.metadata);
-    const auto& bs = image_meta.boot_sector_info;
-    std::stringstream ss;
-    HexPrinter::print(bs, ss);
-    return ss.str();
+    return image_meta.boot_sector_info;
 }
-
 
 // Getting $AttrDef information
 void get_attr_def_info(FileSystemContext& context) {

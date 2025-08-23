@@ -192,7 +192,6 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // 🚀 Despachador de comandos final
     if (command == "list_mft" && argc == 5) {
         int count = std::stoi(argv[3]);
         int start = std::stoi(argv[4]);

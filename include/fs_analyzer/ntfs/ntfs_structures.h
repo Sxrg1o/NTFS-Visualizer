@@ -212,10 +212,10 @@ typedef struct {
 } FileNameAttr;
 #pragma pack(pop)
 
-#define NAMEPSACE_POSIX 0x00
-#define NAMEPSACE_WIN32 0x01
-#define NAMEPSACE_DOS 0x02
-#define NAMEPSACE_WIN_DOS 0x03
+#define NAMESPACE_POSIX 0x00
+#define NAMESPACE_WIN32 0x01
+#define NAMESPACE_DOS 0x02
+#define NAMESPACE_WIN_DOS 0x03
 
 // $STANDARD_INFORMATION
 
