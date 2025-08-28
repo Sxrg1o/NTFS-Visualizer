@@ -13,7 +13,7 @@ std::vector<uint8_t> read_data_portion(FileSystemContext&, const DataAttr&, uint
 std::string get_file_name(FileSystemContext&, MFTEntry);
 StandardInfoAttr get_stdinf_data(FileSystemContext&, MFTAttr*, uint64_t);
 std::string get_attr_name(FileSystemContext&, uint32_t);
-std::string get_file_permissions_string(uint32_t);
+std::string get_file_permissions_string(FileSystemContext&, MFTEntry&);
 std::string get_attr_custom_name(FileSystemContext&, MFTAttr*, uint64_t);
 MFTAttr* find_attr_name(FileSystemContext&, MFTEntry &, uint32_t, std::string);
 

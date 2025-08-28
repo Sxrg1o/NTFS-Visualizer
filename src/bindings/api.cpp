@@ -26,11 +26,6 @@ PYBIND11_MODULE(bindings, m) {
 
     py::class_<FileSystemContext>(m, "FileSystemContext");
 
-    py::class_<BootSector>(m, "BootSector")
-        .def(py::init<>())
-        .def_readonly("bytes_x_sector", &BootSector::bytes_x_sector)
-        .def_readonly("sectors_x_cluster", &BootSector::sectors_x_cluster); // Faltan más jaja
-
     m.def("create_context", &create_context,
               py::return_value_policy::take_ownership,
               "Crea el contexto a partir de una ruta de imagen.");
@@ -38,7 +33,30 @@ PYBIND11_MODULE(bindings, m) {
     m.def("verify_filesystem", &verify_filesystem,
             "Verifica si la imagen corresponde al tipo de FS esperado.");
 
-    // NTFS
+    /********************** NTFS *************************/
+
+    // Boot Sector
+    py::class_<BootSector>(m, "BootSector")
+        .def(py::init<>())
+        .def_readonly("jump_instruction", &BootSector::jump_instruction)
+        .def_readonly("oem_name", &BootSector::oem_name)
+        .def_readonly("bytes_x_sector", &BootSector::bytes_x_sector)
+        .def_readonly("sectors_x_cluster", &BootSector::sectors_x_cluster)
+        .def_readonly("reserved_sectors", &BootSector::reserved_sectors)
+        .def_readonly("unused1", &BootSector::unused1)
+        .def_readonly("media_descriptor", &BootSector::media_descriptor)
+        .def_readonly("unused2", &BootSector::unused2)
+        .def_readonly("sectors_x_volume", &BootSector::sectors_x_volume)
+        .def_readonly("cluster_MFT_start", &BootSector::cluster_MFT_start)
+        .def_readonly("cluster_MFTMirr_start", &BootSector::cluster_MFTMirr_start)
+        .def_readonly("entry_size", &BootSector::entry_size)
+        .def_readonly("unused3", &BootSector::unused3)
+        .def_readonly("index_size", &BootSector::index_size)
+        .def_readonly("unused4", &BootSector::unused4)
+        .def_readonly("serial_number", &BootSector::serial_number)
+        .def_readonly("unused5", &BootSector::unused5)
+        .def_readonly("boot_code", &BootSector::boot_code)
+        .def_readonly("signature", &BootSector::signature);
 
     m.def("ntfs_read_boot_sector", &read_boot_sector,
               "Lee el Boot Sector y lo guarda en el contexto.");
@@ -58,5 +76,124 @@ PYBIND11_MODULE(bindings, m) {
         return py::bytes(reinterpret_cast<const char*>(&bs), sizeof(BootSector));
     }, "Devuelve los bytes crudos del Boot Sector.");
 
+    // Cluster Area
+    py::enum_<ClusterStatus::Type>(m, "ClusterStatusType")
+        .value("FREE", ClusterStatus::Type::FREE)
+        .value("USED", ClusterStatus::Type::USED)
+        .value("BAD", ClusterStatus::Type::BAD)
+        .export_values();
+
+    py::class_<ClusterStatus>(m, "ClusterStatus")
+        .def(py::init<>())
+        .def_readonly("clusters", &ClusterStatus::clusters);
+
+    m.def("ntfs_get_cluster_status_chunk", &analyze_clusters,
+            "Devuelve el estado (libre, usado, malo) de un bloque de clústeres.");
+
+    m.def("ntfs_get_cluster_raw_bytes", [](FileSystemContext& context, uint64_t cluster_num) {
+        std::string raw_str = get_cluster_raw(context, cluster_num);
+        return py::bytes(raw_str);
+    }, "Devuelve los bytes crudos de un clúster específico.");
+
+    // MFT Section
+    py::class_<MFTAttrHeader>(m, "MFTAttrHeader")
+        .def_readonly("type", &MFTAttrHeader::type)
+        .def_readonly("length", &MFTAttrHeader::length)
+        .def_readonly("resident_flag", &MFTAttrHeader::resident_flag)
+        .def_readonly("attr_id", &MFTAttrHeader::attr_id)
+        .def_readonly("name_length", &MFTAttrHeader::name_length);
+
+    py::class_<MFTAttr>(m, "MFTAttr")
+        .def_readonly("header", &MFTAttr::header);
+
+    py::class_<MFTEntry>(m, "MFTEntry")
+        .def(py::init<>())
+        .def_readonly("header", &MFTEntry::header)
+        .def_readonly("number", &MFTEntry::number)
+        .def_readonly("attrs", &MFTEntry::attrs)
+        .def_readonly("free_space", &MFTEntry::free_space);
+
+    m.def("ntfs_get_mft_entries_paginated", &read_entries,
+            "Devuelve una lista de objetos MFTEntry para una página específica.");
+
+    // Helpers
+
+    m.def("ntfs_get_file_name", &get_file_name,
+            "Obtiene el nombre del archivo a partir de una MFTEntry.");
+
+    m.def("ntfs_get_permissions_string", &get_file_permissions_string,
+            "Obtiene el string de permisos a partir de una MFTEntry.");
+
+    m.def("ntfs_get_attribute_name", &get_attr_name,
+            "Devuelve el nombre de un tipo de atributo (ej. '$DATA').");
+
+    m.def("ntfs_get_attribute_custom_name", &get_attr_custom_name,
+            "Devuelve el nombre personalizado de un atributo (ej. '$I30').");
+
+    // Index
+
+    py::class_<IdxRootHead>(m, "IdxRootHead")
+        .def_readonly("type", &IdxRootHead::type)
+        .def_readonly("collation_rule", &IdxRootHead::collation_rule);
+
+    py::class_<IdxNodeHead>(m, "IdxNodeHead")
+        .def_readonly("start_off", &IdxNodeHead::start_off)
+        .def_readonly("flags", &IdxNodeHead::flags);
+
+    py::class_<IdxEntryHead>(m, "IdxEntryHead")
+        .def_readonly("length_stream", &IdxEntryHead::length_stream)
+        .def_readonly("flags", &IdxEntryHead::flags)
+        .def_property_readonly("file_ref", [](const IdxEntryHead& h) {
+            return py::bytes(reinterpret_cast<const char*>(h.file_ref), 6);
+        });
+
+    auto idx_node_class = py::class_<IdxNode, std::shared_ptr<IdxNode>>(m, "IdxNode");
+    auto idx_entry_class = py::class_<IdxEntry>(m, "IdxEntry");
+    auto idx_root_class = py::class_<IdxRoot>(m, "IdxRoot");
+
+    idx_node_class
+        .def(py::init<>())
+        .def_readonly("head", &IdxNode::head)
+        .def_readonly("entries", &IdxNode::entries);
+
+    idx_entry_class
+        .def(py::init<>())
+        .def_readonly("head", &IdxEntry::head)
+        .def_readonly("content", &IdxEntry::content)
+        .def_readonly("child", &IdxEntry::child);
+
+    idx_root_class
+        .def(py::init<>())
+        .def_readonly("head", &IdxRoot::head)
+        .def_readonly("node", &IdxRoot::node);
+
+    m.def("ntfs_get_index_tree", &get_index,
+            py::return_value_policy::copy,
+            "Parsea y devuelve el B-Tree de un índice (ej. '$I30') para una entrada MFT.");
+
+    // Attribute specific
+
+    py::class_<StandardInfoAttr>(m, "StandardInfoAttr")
+        .def(py::init<>())
+        .def_readonly("creation_time", &StandardInfoAttr::creation_time)
+        .def_readonly("modified_time", &StandardInfoAttr::modified_time)
+        .def_readonly("mft_modified_time", &StandardInfoAttr::mft_modified_time)
+        .def_readonly("accessed_time", &StandardInfoAttr::accessed_time)
+        .def_readonly("dos_perms", &StandardInfoAttr::dos_perms);
+
+    py::class_<FileNameAttr>(m, "FileNameAttr")
+        .def(py::init<>())
+        .def_readonly("parent_reference", &FileNameAttr::parent_reference)
+        .def_readonly("creation_time", &FileNameAttr::creation_time)
+        .def_readonly("modified_time", &FileNameAttr::modified_time)
+        .def_readonly("mft_modified_time", &FileNameAttr::mft_modified_time)
+        .def_readonly("accessed_time", &FileNameAttr::accessed_time)
+        .def_readonly("alloc_size", &FileNameAttr::alloc_size)
+        .def_readonly("real_size", &FileNameAttr::real_size)
+        .def_readonly("flags", &FileNameAttr::flags)
+        .def_readonly("name_length", &FileNameAttr::name_length);
+
+    m.def("ntfs_parse_standard_info", &get_stdinf_data,
+            "Parsea el contenido de un atributo $STANDARD_INFORMATION.");
 
 }

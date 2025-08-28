@@ -45,8 +45,6 @@ std::unique_ptr<FileSystemContext> initialize(const std::string& image_path) {
 void test_list_mft_entries(FileSystemContext& context, int start, int count) {
     std::vector<MFTEntry> list = read_entries(context, start, count);
     for(MFTEntry entry : list) {
-        MFTAttr* stdinf_attr = find_attribute(entry, ATTR_STDINF, 0);
-        StandardInfoAttr stdinf = get_stdinf_data(context, stdinf_attr, entry.number);
         /*auto format_filetime = [](uint64_t filetime) {
             // FILETIME es el número de 100-nanosegundos intervalos desde Enero 1, 1601
             // Convertir a time_t (segundos desde epoch Unix)
@@ -70,7 +68,7 @@ void test_list_mft_entries(FileSystemContext& context, int start, int count) {
         }
 
         std::cout << std::left << std::setw(5) << entry.number << std::setw(20) << get_file_name(context, entry) <<
-            std::setw(10) << data_size << std::right << get_file_permissions_string(stdinf.dos_perms) << std::endl;
+            std::setw(10) << data_size << std::right << get_file_permissions_string(context, entry) << std::endl;
         for(MFTAttr &attr : entry.attrs) {
             std::cout << "Attribute type: " << get_attr_name(context, attr.header.type) << " - " << attr.header.attr_id <<
                 " (" << get_attr_custom_name(context, &attr, entry.number) << ") " << (attr.header.resident_flag ? " (Non-resident)" : " (Resident)") << std::endl;
