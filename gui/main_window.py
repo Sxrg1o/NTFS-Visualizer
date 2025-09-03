@@ -1,7 +1,7 @@
 import sys
 import os
 from PyQt6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QMessageBox
-from PyQt6.QtCore import pyqtSlot
+from PyQt6.QtCore import pyqtSlot, QPropertyAnimation, QEasingCurve, QParallelAnimationGroup
 from PyQt6.QtGui import QCloseEvent
 
 from logic.ntfs.handler import initialize_filesystem
@@ -54,11 +54,44 @@ class MainWindow(QMainWindow):
             self.context = handler.context
 
             self.tabs_screen.setup_views(self.logic_handler)
-            self.stacked_widget.setCurrentWidget(self.tabs_screen)
+            self.transition_to_widget(self.tabs_screen)
         else:
             QMessageBox.critical(self, "Error de Carga",
-                                    "No se pudo cargar o verificar la imagen.\n"
-                                    "Asegúrese de que es una imagen NTFS válida.")
+                                 "No se pudo cargar o verificar la imagen.\n"
+                                 "Asegúrese de que es una imagen NTFS válida.")
+
+    def transition_to_widget(self, target_widget):
+        """
+        Realiza una transición de fundido (fade) entre el widget actual
+        del QStackedWidget y un widget de destino.
+        """
+        current_widget = self.stacked_widget.currentWidget()
+
+        self.fade_out = QPropertyAnimation(current_widget, b"windowOpacity")
+        self.fade_out.setDuration(300)
+        self.fade_out.setStartValue(1.0)
+        self.fade_out.setEndValue(0.0)
+        self.fade_out.setEasingCurve(QEasingCurve.Type.InOutQuad)
+
+        self.fade_in = QPropertyAnimation(target_widget, b"windowOpacity")
+        self.fade_in.setDuration(300)
+        self.fade_in.setStartValue(0.0)
+        self.fade_in.setEndValue(1.0)
+        self.fade_in.setEasingCurve(QEasingCurve.Type.InOutQuad)
+
+        self.animation_group = QParallelAnimationGroup()
+        self.animation_group.addAnimation(self.fade_out)
+        self.animation_group.addAnimation(self.fade_in)
+
+        def on_animation_finished():
+            current_widget.setGraphicsEffect(None)
+            current_widget.setProperty("windowOpacity", 1.0)
+
+        self.animation_group.finished.connect(on_animation_finished)
+
+        self.stacked_widget.setCurrentWidget(target_widget)
+
+        self.animation_group.start()
 
     def closeEvent(self, a0: QCloseEvent | None):
         if self.context:
@@ -76,13 +109,12 @@ class MainWindow(QMainWindow):
                 css_content = file.read()
 
             if theme == "dark":
-                self.setStyleSheet("")
                 self.setProperty("class", "dark")
             else:
-                self.setStyleSheet("")
                 self.setProperty("class", "")
 
             self.setStyleSheet(css_content)
+
             style = self.style()
             if style:
                 style.unpolish(self)

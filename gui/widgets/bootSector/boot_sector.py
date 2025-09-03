@@ -1,173 +1,133 @@
+import re
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QGridLayout, QLabel,
-    QSizePolicy, QFrame, QPushButton, QHBoxLayout, QTextEdit)
-from PyQt6.QtGui import QFont
+                             QSizePolicy, QFrame, QPushButton, QHBoxLayout,
+                             QTableWidget, QTableWidgetItem, QButtonGroup,
+                             QStackedWidget, QAbstractItemView, QHeaderView)
+from PyQt6.QtGui import QFont, QColor
+from PyQt6.QtCore import Qt
+
+from gui.widgets.hex_view import HexView
 
 class BootSectorTab(QWidget):
     def __init__(self, logic_handler):
         super().__init__()
         self.logic = logic_handler
-        self.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Minimum)
-        self.setup_ui()
+        self.structured_data = []
+        self.setupUi()
         self.load_initial_data()
 
-    def setup_ui(self):
-        container_layout = QHBoxLayout(self)
-        container_layout.setContentsMargins(20, 20, 50, 100)
-        container_layout.setSpacing(100)
+    def setupUi(self):
+        main_layout = QHBoxLayout(self)
+        main_layout.setContentsMargins(20, 20, 20, 20)
+        main_layout.setSpacing(20)
 
-        content_widget = QWidget()
-        main_layout = QVBoxLayout(content_widget)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+        view_panel = QWidget()
+        view_layout = QVBoxLayout(view_panel)
+        view_layout.setContentsMargins(0, 0, 0, 0)
+        view_layout.setSpacing(15)
 
-        self.header_frame = QFrame()
-        self.header_frame.setObjectName("BodyFrame")
-        self.header_layout = QGridLayout(self.header_frame)
-        self.header_layout.setSpacing(0)
-        self.header_layout.setContentsMargins(0, 0, 0, 0)
+        self.view_stack = QStackedWidget()
+        self.structured_table = self.create_structured_table()
+        self.hex_view = HexView()
 
-        self.content_frame = QFrame()
-        self.content_frame.setObjectName("BodyFrame")
-        self.content_layout = QGridLayout(self.content_frame)
-        self.content_layout.setSpacing(0)
-        self.content_layout.setContentsMargins(0, 0, 0, 0)
+        self.view_stack.addWidget(self.structured_table)
+        self.view_stack.addWidget(self.hex_view)
 
-        main_layout.addWidget(self.header_frame)
-        main_layout.addWidget(self.content_frame)
+        view_layout.addWidget(self.view_stack)
+        main_layout.addWidget(view_panel, 1)
 
-        self.raw_text_edit = QTextEdit()
-        self.raw_text_edit.setReadOnly(True)
-        self.raw_text_edit.setFont(QFont("Courier", 12))
-        self.raw_text_edit.hide()
-        main_layout.addWidget(self.raw_text_edit)
+        control_panel = QWidget()
+        control_panel.setFixedWidth(180)
+        control_layout = QVBoxLayout(control_panel)
+        control_layout.setContentsMargins(0, 0, 0, 0)
 
-        button_layout = QVBoxLayout()
-        button_layout.setContentsMargins(0, 50, 0, 0)
-        button_layout.setSpacing(15)
-
+        self.view_button_group = QButtonGroup(self)
+        self.view_button_group.setExclusive(True)
         self.button_structured = QPushButton("Structured")
-        self.button_raw = QPushButton("Raw")
         self.button_structured.setCheckable(True)
-        self.button_raw.setCheckable(True)
         self.button_structured.setChecked(True)
-        self.button_structured.setEnabled(False)
+        self.button_structured.setObjectName("segmentedButtonTop")
+        self.button_raw = QPushButton("Hex View")
+        self.button_raw.setCheckable(True)
+        self.button_raw.setObjectName("segmentedButtonBottom")
+        self.view_button_group.addButton(self.button_structured, 0)
+        self.view_button_group.addButton(self.button_raw, 1)
+        self.view_button_group.idClicked.connect(self.view_stack.setCurrentIndex)
 
-        self.button_structured.setFixedSize(150, 40)
-        self.button_raw.setFixedSize(150, 40)
+        button_container = QFrame()
+        button_container.setObjectName("segmentedButtonContainer")
+        button_container_layout = QVBoxLayout(button_container)
+        button_container_layout.setContentsMargins(0,0,0,0)
+        button_container_layout.setSpacing(0)
+        button_container_layout.addWidget(self.button_structured)
+        button_container_layout.addWidget(self.button_raw)
+        control_layout.addWidget(button_container)
+        control_layout.addStretch()
+        main_layout.addWidget(control_panel)
 
-        self.button_structured.clicked.connect(self.on_structured_clicked)
-        self.button_raw.clicked.connect(self.on_raw_clicked)
-
-        button_layout.addWidget(self.button_structured)
-        button_layout.addWidget(self.button_raw)
-        button_layout.addStretch()
-
-        container_layout.addWidget(content_widget)
-        container_layout.addLayout(button_layout)
-
-        self.setup_structured_view()
+    def create_structured_table(self):
+        table = QTableWidget()
+        table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        table.setColumnCount(3)
+        table.setHorizontalHeaderLabels(["Description", "Value", "Bytes"])
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        table.verticalHeader().setVisible(False)
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        table.itemSelectionChanged.connect(self.on_selection_changed)
+        return table
 
     def load_initial_data(self):
-        self.show_structured_data()
+        try:
+            self.structured_data = self.logic.get_structured_boot_sector_data()
+            raw_bytes = self.logic.get_raw_boot_sector_bytes()
 
-    def clear_layout(self, layout):
-        while layout.count():
-            item = layout.takeAt(0)
-            widget = item.widget()
-            if widget:
-                widget.deleteLater()
+            self.structured_table.setRowCount(len(self.structured_data))
+            for row, (desc, value, bytes_range) in enumerate(self.structured_data):
+                self.structured_table.setItem(row, 0, QTableWidgetItem(desc))
+                self.structured_table.setItem(row, 1, QTableWidgetItem(value))
+                self.structured_table.setItem(row, 2, QTableWidgetItem(bytes_range))
 
-    def setup_structured_view(self):
-        self.clear_layout(self.header_layout)
-        self.clear_layout(self.content_layout)
+            color_map = {}
+            for desc, _, bytes_range_str in self.structured_data:
+                try:
+                    start_byte, end_byte = self.parse_byte_range(bytes_range_str)
+                    for i in range(start_byte, end_byte + 1):
+                        # TODO: Color mapping
+                        color_map[i] = "boot_sector"
+                except (ValueError, IndexError):
+                    continue
 
-        headers = ["Description", "Value", "Bytes"]
-        for col, header_text in enumerate(headers):
-            header = QLabel(header_text)
-            header.setObjectName("HeaderLabel")
-            header.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            header.setFixedHeight(header.fontMetrics().height() + 30)
-            self.header_layout.addWidget(header, 0, col)
+            self.hex_view.set_data(raw_bytes, color_map)
 
-        self.header_layout.setColumnStretch(0, 2)
-        self.header_layout.setColumnStretch(1, 2)
-        self.header_layout.setColumnStretch(2, 1)
+        except Exception as e:
+            print(f"Error al cargar datos iniciales del Boot Sector: {e}")
 
-        self.content_layout.setColumnStretch(0, 2)
-        self.content_layout.setColumnStretch(1, 2)
-        self.content_layout.setColumnStretch(2, 1)
+    def on_selection_changed(self):
+        selected_items = self.structured_table.selectedItems()
+        if not selected_items:
+            return
 
-    def setup_raw_view(self):
-        self.clear_layout(self.header_layout)
-        self.clear_layout(self.content_layout)
-
-        headers = ["Offset", "Bytes", "ASCII"]
-        for col, header_text in enumerate(headers):
-            header = QLabel(header_text)
-            header.setObjectName("HeaderLabel")
-            header.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            header.setFixedHeight(header.fontMetrics().height() + 30)
-            self.header_layout.addWidget(header, 0, col)
-
-        self.header_layout.setColumnStretch(0, 1)
-        self.header_layout.setColumnStretch(1, 1)
-        self.header_layout.setColumnStretch(2, 1)
-
-    def on_structured_clicked(self):
-        self.button_structured.setEnabled(False)
-        self.button_structured.setChecked(True)
-        self.button_raw.setChecked(False)
-        self.button_raw.setEnabled(True)
-
-        self.setup_structured_view()
-        self.show_structured_data()
-
-        self.content_frame.show()
-        self.raw_text_edit.hide()
-
-    def on_raw_clicked(self):
-        self.button_raw.setEnabled(False)
+        self.view_stack.setCurrentWidget(self.hex_view)
         self.button_raw.setChecked(True)
-        self.button_structured.setEnabled(True)
-        self.button_structured.setChecked(False)
 
-        self.setup_raw_view()
-        self.show_raw_data()
+        selected_row = self.structured_table.row(selected_items[0])
+        _, _, bytes_range_str = self.structured_data[selected_row]
 
-        self.content_frame.hide()
-        self.raw_text_edit.show()
-
-    def show_structured_data(self):
         try:
-            data_for_table = self.logic.get_structured_boot_sector_data()
-            if data_for_table:
-                self.update_data(data_for_table)
-        except Exception as e:
-            print(f"Error en la GUI al mostrar datos estructurados: {e}")
+            start_byte, _ = self.parse_byte_range(bytes_range_str)
+            self.hex_view.goto_offset_input.setText(f"{start_byte:x}")
+            self.hex_view.goto_offset()
+        except (ValueError, IndexError):
+            pass
 
-    def show_raw_data(self):
-        try:
-            hex_dump_string = self.logic.get_raw_boot_sector_hexdump()
-            if hex_dump_string:
-                self.raw_text_edit.setPlainText(hex_dump_string)
-        except Exception as e:
-            print(f"Error en la GUI al mostrar datos raw: {e}")
-
-    def update_data(self, data):
-        self.clear_layout(self.content_layout)
-
-        for row, (desc, value, bytes_range) in enumerate(data, 0):
-            desc_label = QLabel(desc)
-            desc_label.setStyleSheet("QLabel { padding: 8px; }")
-            desc_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-            self.content_layout.addWidget(desc_label, row, 0)
-
-            value_label = QLabel(value)
-            value_label.setStyleSheet("QLabel { padding: 8px; }")
-            value_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-            self.content_layout.addWidget(value_label, row, 1)
-
-            bytes_label = QLabel(bytes_range)
-            bytes_label.setStyleSheet("QLabel { padding: 8px; }")
-            bytes_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-            self.content_layout.addWidget(bytes_label, row, 2)
+    def parse_byte_range(self, range_str: str):
+        if '-' in range_str:
+            start, end = map(int, range_str.split('-'))
+            return start, end
+        else:
+            byte_val = int(range_str)
+            return byte_val, byte_val

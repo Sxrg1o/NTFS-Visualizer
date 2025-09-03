@@ -1,4 +1,3 @@
-# --- Configuración ---
 CXX = g++
 CXXFLAGS = -Wall -Wextra -std=c++17 -g -fPIC
 
@@ -11,18 +10,15 @@ MODULE_NAME = bindings
 MODULE_PATH = bindings
 MODULE = $(MODULE_PATH)/$(MODULE_NAME)$(shell $(PYTHON) -m pybind11 --extension-suffix)
 
-# --- Archivos Fuente y Objeto ---
 CORE_SRCS = $(wildcard src/core/*.cpp)
 NTFS_SRCS = $(wildcard src/fs_modules/ntfs/*.cpp)
 API_SRC = $(wildcard src/bindings/*.cpp)
 
-# Lista combinada de todas las fuentes
 SRCS = $(CORE_SRCS) $(NTFS_SRCS) $(API_SRC)
 
 OBJ_DIR = bindings/obj
 OBJS = $(addprefix $(OBJ_DIR)/, $(notdir $(SRCS:.cpp=.o)))
 
-# --- Reglas de Construcción ---
 .PHONY: all c-build run clean venv help
 
 all: c-build run
@@ -34,20 +30,16 @@ $(MODULE): $(OBJS)
 	@echo "==> Enlazando el módulo de Python: $@"
 	$(CXX) $(CXXFLAGS) -shared -o $@ $^
 
-# ✅ CORREGIDO: Reglas de compilación explícitas
-# Regla para compilar cualquier .cpp de 'src/core' en un .o dentro de OBJ_DIR
 $(OBJ_DIR)/%.o: src/core/%.cpp
 	@mkdir -p $(OBJ_DIR)
 	@echo "==> Compilando (core): $<"
 	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
 
-# Regla para compilar cualquier .cpp de 'src/fs_modules/ntfs'
 $(OBJ_DIR)/%.o: src/fs_modules/ntfs/%.cpp
 	@mkdir -p $(OBJ_DIR)
 	@echo "==> Compilando (ntfs): $<"
 	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
 
-# Regla para compilar cualquier .cpp de 'src/bindings'
 $(OBJ_DIR)/%.o: src/bindings/%.cpp
 	@mkdir -p $(OBJ_DIR)
 	@echo "==> Compilando (bindings): $<"

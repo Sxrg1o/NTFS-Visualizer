@@ -8,6 +8,7 @@ class Tabs(QWidget):
 
         self.tab_widget = QTabWidget()
         main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.addWidget(self.tab_widget)
 
     def setup_views(self, logic_handler):

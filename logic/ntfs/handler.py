@@ -1,6 +1,5 @@
 import bindings
 import struct
-import datetime
 
 def initialize_filesystem(file_path: str):
     try:
@@ -56,6 +55,14 @@ class NTFSHandler:
         except Exception as e:
             print(f"Error [Logic]: No se pudo procesar el boot sector: {e}")
             return None
+
+    def get_raw_boot_sector_bytes(self) -> bytes:
+        try:
+            raw_bytes = bindings.ntfs_get_boot_sector_raw_bytes(self.context)
+            return raw_bytes
+        except Exception as e:
+            print(f"Error [Logic]: No se pudo obtener los bytes del boot sector: {e}")
+            return b''
 
     def get_raw_boot_sector_hexdump(self):
         try:

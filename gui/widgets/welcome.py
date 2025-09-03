@@ -6,80 +6,97 @@ class WelcomeScreen(QtWidgets.QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setAcceptDrops(True)
         self.setupUi()
 
     def setupUi(self):
-        self.frame = QtWidgets.QFrame(parent=self)
-        self.frame.setGeometry(QtCore.QRect(20, 20, 1160, 830))
-        self.frame.setFrameShape(QtWidgets.QFrame.Shape.StyledPanel)
-        self.frame.setFrameShadow(QtWidgets.QFrame.Shadow.Raised)
-        self.frame.setObjectName("frame")
+        main_layout = QtWidgets.QVBoxLayout(self)
+        main_layout.setContentsMargins(50, 50, 50, 50)
 
-        self.label = QtWidgets.QLabel(parent=self.frame)
-        self.label.setGeometry(QtCore.QRect(313, 90, 534, 48))
-        font = QtGui.QFont()
-        font.setPointSize(40)
-        self.label.setFont(font)
-        self.label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        self.label.setObjectName("label")
+        main_layout.addStretch(1)
 
-        self.label_2 = QtWidgets.QLabel(parent=self.frame)
-        self.label_2.setGeometry(QtCore.QRect(134, 200, 892, 41))
-        font = QtGui.QFont()
-        font.setPointSize(28)
-        self.label_2.setFont(font)
-        self.label_2.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        self.label_2.setObjectName("label_2")
+        self.title_label = QtWidgets.QLabel("Welcome!")
+        self.title_label.setObjectName("welcomeTitle")
+        self.title_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        main_layout.addWidget(self.title_label)
 
-        self.frame_2 = QtWidgets.QFrame(parent=self.frame)
-        self.frame_2.setGeometry(QtCore.QRect(280, 300, 600, 300))
-        self.frame_2.setFrameShape(QtWidgets.QFrame.Shape.StyledPanel)
-        self.frame_2.setFrameShadow(QtWidgets.QFrame.Shadow.Plain)
-        self.frame_2.setObjectName("dottedFrame")
+        self.subtitle_label = QtWidgets.QLabel(
+            "To start, select File > Open or drag an NTFS image anywhere on this screen"
+        )
+        self.subtitle_label.setObjectName("welcomeSubtitle")
+        self.subtitle_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        main_layout.addWidget(self.subtitle_label)
 
-        self.label_3 = QtWidgets.QLabel(parent=self.frame_2)
-        self.label_3.setGeometry(QtCore.QRect(102, 100, 396, 34))
-        font = QtGui.QFont()
-        font.setFamily("Ubuntu Sans")
-        font.setPointSize(24)
-        self.label_3.setFont(font)
-        self.label_3.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        self.label_3.setObjectName("label_3")
+        main_layout.addSpacing(40)
 
-        self.label_4 = QtWidgets.QLabel(parent=self.frame_2)
-        self.label_4.setGeometry(QtCore.QRect(267, 150, 66, 19))
-        font = QtGui.QFont()
-        font.setPointSize(20)
-        self.label_4.setFont(font)
-        self.label_4.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        self.label_4.setObjectName("label_4")
+        self.drop_zone = QtWidgets.QFrame()
+        self.drop_zone.setObjectName("dropZoneFrame")
+        self.drop_zone.setMinimumSize(450, 250)
+        self.drop_zone.setMaximumSize(600, 300)
 
-        self.pushButton = QtWidgets.QPushButton(parent=self.frame_2)
-        self.pushButton.setGeometry(QtCore.QRect(256, 190, 100, 27))
-        self.pushButton.setObjectName("Examine")
-        self.pushButton.clicked.connect(self.open_file_dialog)
+        drop_zone_layout = QtWidgets.QVBoxLayout(self.drop_zone)
+        drop_zone_layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
 
-        self.pushButton_2 = QtWidgets.QPushButton(parent=self.frame)
-        self.pushButton_2.setGeometry(QtCore.QRect(500, 640, 160, 60))
-        font = QtGui.QFont()
-        font.setPointSize(18)
-        self.pushButton_2.setFont(font)
-        self.pushButton_2.setObjectName("Generate")
+        icon_label = QtWidgets.QLabel()
+        icon = self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_DriveHDIcon)
+        icon_label.setPixmap(icon.pixmap(80, 80))
+        icon_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        icon_label.setObjectName("dropZoneLabel")
 
-        self.retranslateUi()
+        drop_zone_layout.addStretch(1)
+        drop_zone_layout.addWidget(icon_label)
+        label1 = QtWidgets.QLabel("Drag your NTFS image here")
+        label1.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        label1.setObjectName("dropZoneLabel")
+        drop_zone_layout.addWidget(label1)
+        label2 = QtWidgets.QLabel("or")
+        label2.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        label2.setObjectName("dropZoneLabel")
+        drop_zone_layout.addWidget(label2)
 
+        self.examine_button = QtWidgets.QPushButton("Examine...")
+        self.examine_button.setObjectName("primaryButton")
+        self.examine_button.setCursor(QtGui.QCursor(QtCore.Qt.CursorShape.PointingHandCursor))
+        self.examine_button.clicked.connect(self.open_file_dialog)
+        drop_zone_layout.addWidget(self.examine_button)
+        drop_zone_layout.addStretch(1)
 
-    def retranslateUi(self):
-        self.label.setText("Welcome!")
-        self.label_2.setText("To start, select File, drag or generate a NTFS image")
-        self.label_3.setText("Drag your NTFS image here")
-        self.label_4.setText("or")
-        self.pushButton.setText("Examine...")
-        self.pushButton_2.setText("Generate")
+        h_layout_for_drop = QtWidgets.QHBoxLayout()
+        h_layout_for_drop.addStretch(1)
+        h_layout_for_drop.addWidget(self.drop_zone)
+        h_layout_for_drop.addStretch(1)
+        main_layout.addLayout(h_layout_for_drop)
+
+        main_layout.addStretch(2)
 
     def open_file_dialog(self):
-        file_dialog = QtWidgets.QFileDialog()
-        file_path, _ = file_dialog.getOpenFileName(None, "Select NTFS Image", "", "All Files (*);;NTFS Images (*.img *.bin)")
-
+        file_path, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self,
+            "Select NTFS Image",
+            "",
+            "Disk Images (*.img *.dd *.bin);;All Files (*)"
+        )
         if file_path:
             self.image_selected.emit(file_path)
+
+    def dragEnterEvent(self, event: QtGui.QDragEnterEvent):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+            self.drop_zone.setProperty("dragging", True)
+            self.drop_zone.style().polish(self.drop_zone)
+        else:
+            event.ignore()
+
+    def dragLeaveEvent(self, event: QtGui.QDragLeaveEvent):
+        self.drop_zone.setProperty("dragging", False)
+        self.drop_zone.style().polish(self.drop_zone)
+
+    def dropEvent(self, event: QtGui.QDropEvent):
+        self.drop_zone.setProperty("dragging", False)
+        self.drop_zone.style().polish(self.drop_zone)
+
+        urls = event.mimeData().urls()
+        if urls:
+            file_path = urls[0].toLocalFile()
+            if file_path and not QtCore.QDir(file_path).exists():
+                 self.image_selected.emit(file_path)
