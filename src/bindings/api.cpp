@@ -38,34 +38,39 @@ PYBIND11_MODULE(bindings, m) {
     // Boot Sector
     py::class_<BootSector>(m, "BootSector")
         .def(py::init<>())
-        .def_readonly("jump_instruction", &BootSector::jump_instruction)
+        .def_property_readonly("jump_instruction", [](const BootSector &b) {
+            return py::make_tuple(b.jump_instruction[0], b.jump_instruction[1], b.jump_instruction[2]);
+        })
         .def_readonly("oem_name", &BootSector::oem_name)
         .def_readonly("bytes_x_sector", &BootSector::bytes_x_sector)
         .def_readonly("sectors_x_cluster", &BootSector::sectors_x_cluster)
         .def_readonly("reserved_sectors", &BootSector::reserved_sectors)
-        .def_readonly("unused1", &BootSector::unused1)
+        .def_property_readonly("unused1", [](const BootSector &b) {
+            return py::bytes(reinterpret_cast<const char*>(b.unused1), 5);
+        })
         .def_readonly("media_descriptor", &BootSector::media_descriptor)
-        .def_readonly("unused2", &BootSector::unused2)
+        .def_property_readonly("unused2", [](const BootSector &b) {
+            return py::bytes(reinterpret_cast<const char*>(b.unused2), 18);
+        })
         .def_readonly("sectors_x_volume", &BootSector::sectors_x_volume)
         .def_readonly("cluster_MFT_start", &BootSector::cluster_MFT_start)
         .def_readonly("cluster_MFTMirr_start", &BootSector::cluster_MFTMirr_start)
         .def_readonly("entry_size", &BootSector::entry_size)
-        .def_readonly("unused3", &BootSector::unused3)
+        .def_property_readonly("unused3", [](const BootSector &b) {
+            return py::bytes(reinterpret_cast<const char*>(b.unused3), 3);
+        })
         .def_readonly("index_size", &BootSector::index_size)
-        .def_readonly("unused4", &BootSector::unused4)
+        .def_property_readonly("unused4", [](const BootSector &b) {
+            return py::bytes(reinterpret_cast<const char*>(b.unused4), 3);
+        })
         .def_readonly("serial_number", &BootSector::serial_number)
         .def_readonly("unused5", &BootSector::unused5)
-        .def_readonly("boot_code", &BootSector::boot_code)
+        .def_property_readonly("boot_code", [](const BootSector &b) {
+            return py::bytes(reinterpret_cast<const char*>(b.boot_code), 426);
+        })
         .def_readonly("signature", &BootSector::signature);
 
-    m.def("ntfs_read_boot_sector", &read_boot_sector,
-              "Lee el Boot Sector y lo guarda en el contexto.");
-
-    m.def("ntfs_get_volume_info", &get_volume_info,
-            "Lee la información del volumen y la guarda en el contexto.");
-
-    m.def("ntfs_get_attr_def_info", &get_attr_def_info,
-            "Lee las definiciones de atributos y las guarda en el contexto.");
+    m.def("ntfs_initialize", &initialize, "Inicializa el BootSector y lee AttrDef y VolumeInfo");
 
     m.def("ntfs_get_boot_sector", &get_boot_sector,
             py::return_value_policy::copy,

@@ -1,44 +1,35 @@
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QTabWidget, QLabel
 
-from widgets.bootSector.boot_sector import BootSectorTab
+from gui.widgets.bootSector.boot_sector import BootSectorTab
 
 class Tabs(QWidget):
     def __init__(self):
         super().__init__()
-        self.setup_ui()
 
-    def setup_ui(self):
         self.tab_widget = QTabWidget()
-        
-        # Create the boot sector tab
-        self.boot_sector_tab = BootSectorTab()
-        self.mft_tab = QWidget()
-        self.data_area_tab = QWidget()
-
-        # Add tabs
-        self.tab_widget.addTab(self.boot_sector_tab, "Boot Sector")
-        self.tab_widget.addTab(self.mft_tab, "MFT")
-        self.tab_widget.addTab(self.data_area_tab, "Data Area")
-
-        # Setup other tabs
-        mft_layout = QVBoxLayout()
-        mft_layout.addWidget(QLabel("MFT Tab Content"))
-        self.mft_tab.setLayout(mft_layout)
-
-        data_area_layout = QVBoxLayout()
-        data_area_layout.addWidget(QLabel("Data Area Tab Content"))
-        self.data_area_tab.setLayout(data_area_layout)
-
-        # Main layout
-        main_layout = QVBoxLayout()
+        main_layout = QVBoxLayout(self)
         main_layout.addWidget(self.tab_widget)
-        self.setLayout(main_layout)
 
-    def set_current_tab(self, tab_name):
-        for i in range(self.tab_widget.count()):
-            if self.tab_widget.tabText(i) == tab_name:
-                self.tab_widget.setCurrentIndex(i)
-                break
+    def setup_views(self, logic_handler):
+        """
+        Este método crea y añade todas las pestañas con sus vistas específicas.
+        MainWindow lo llama DESPUÉS de que la imagen ha sido cargada.
+        """
+        self.tab_widget.clear()
 
-    def get_boot_sector_tab(self):
-        return self.boot_sector_tab
+        # BootSector
+        boot_sector_view = BootSectorTab(logic_handler)
+        self.tab_widget.addTab(boot_sector_view, "Boot Sector")
+
+        # MFT
+        # mft_view = MFTTab(logic_handler)
+        # mft_view.load_initial_data()
+        # self.tab_widget.addTab(mft_view, "MFT")
+
+        # DataArea
+        # data_area_view = DataAreaTab(logic_handler)
+        # data_area_view.load_initial_data()
+        # self.tab_widget.addTab(data_area_view, "Data Area")
+
+        self.tab_widget.addTab(QLabel("Contenido de la MFT irá aquí."), "MFT")
+        self.tab_widget.addTab(QLabel("Mapa de Clústeres irá aquí."), "Data Area")

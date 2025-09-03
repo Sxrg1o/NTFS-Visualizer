@@ -115,3 +115,13 @@ void get_volume_info(FileSystemContext& context) {
 
     image_meta.volume_info = local_volume_info;
 }
+
+bool initialize(FileSystemContext& context) {
+    if (!read_boot_sector(context)) {
+        std::cerr << "Error: Couldn't read Boot Sector." << std::endl;
+        return false;
+    }
+    get_volume_info(context);
+    get_attr_def_info(context);
+    return true;
+}

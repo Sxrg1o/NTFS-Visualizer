@@ -1,18 +1,19 @@
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QGridLayout, QLabel,
     QSizePolicy, QFrame, QPushButton, QHBoxLayout, QTextEdit)
-from PyQt6.QtGui import QFont 
-import bindings
+from PyQt6.QtGui import QFont
 
 class BootSectorTab(QWidget):
-    def __init__(self):
+    def __init__(self, logic_handler):
         super().__init__()
+        self.logic = logic_handler
         self.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Minimum)
         self.setup_ui()
+        self.load_initial_data()
 
     def setup_ui(self):
         container_layout = QHBoxLayout(self)
         container_layout.setContentsMargins(20, 20, 50, 100)
-        container_layout.setSpacing(100)  
+        container_layout.setSpacing(100)
 
         content_widget = QWidget()
         main_layout = QVBoxLayout(content_widget)
@@ -66,6 +67,9 @@ class BootSectorTab(QWidget):
 
         self.setup_structured_view()
 
+    def load_initial_data(self):
+        self.show_structured_data()
+
     def clear_layout(self, layout):
         while layout.count():
             item = layout.takeAt(0)
@@ -114,13 +118,13 @@ class BootSectorTab(QWidget):
         self.button_structured.setChecked(True)
         self.button_raw.setChecked(False)
         self.button_raw.setEnabled(True)
-        
+
         self.setup_structured_view()
-        self.show_boot_sector_data()
-        
+        self.show_structured_data()
+
         self.content_frame.show()
         self.raw_text_edit.hide()
-    
+
     def on_raw_clicked(self):
         self.button_raw.setEnabled(False)
         self.button_raw.setChecked(True)
@@ -128,10 +132,26 @@ class BootSectorTab(QWidget):
         self.button_structured.setChecked(False)
 
         self.setup_raw_view()
-        self.show_raw_boot_sector_data()
-        
+        self.show_raw_data()
+
         self.content_frame.hide()
         self.raw_text_edit.show()
+
+    def show_structured_data(self):
+        try:
+            data_for_table = self.logic.get_structured_boot_sector_data()
+            if data_for_table:
+                self.update_data(data_for_table)
+        except Exception as e:
+            print(f"Error en la GUI al mostrar datos estructurados: {e}")
+
+    def show_raw_data(self):
+        try:
+            hex_dump_string = self.logic.get_raw_boot_sector_hexdump()
+            if hex_dump_string:
+                self.raw_text_edit.setPlainText(hex_dump_string)
+        except Exception as e:
+            print(f"Error en la GUI al mostrar datos raw: {e}")
 
     def update_data(self, data):
         self.clear_layout(self.content_layout)
@@ -151,34 +171,3 @@ class BootSectorTab(QWidget):
             bytes_label.setStyleSheet("QLabel { padding: 8px; }")
             bytes_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
             self.content_layout.addWidget(bytes_label, row, 2)
-
-    def show_raw_boot_sector_data(self):
-        try:
-            raw_data = bindings.boot_sector_hex()
-            self.raw_text_edit.setPlainText(raw_data)
-        except Exception as e:
-            print(f"Error al mostrar los datos del sector de arranque: {str(e)}")
-
-    def show_boot_sector_data(self):
-        try:
-            boot_sector_data = bindings.boot_sector_dict()
-
-            if not boot_sector_data:
-                return
-            data = [
-                ("Jump Instruction:", boot_sector_data["jump_instruction"], "0-2"),
-                ("OEM ID:", boot_sector_data["oem_name"], "3-10"),
-                ("Bytes Per Sector:", str(boot_sector_data["bytes_x_sector"]), "11-12"),
-                ("Sectors Per Cluster:", str(boot_sector_data["sectors_x_cluster"]), "13-13"),
-                ("Reserved Sectors:", str(boot_sector_data["reserved_sectors"]), "14-15"),
-                ("Media Descriptor:", boot_sector_data["media_descriptor"], "21-21"),
-                ("Total Sectors:", str(boot_sector_data["sectors_x_volume"]), "40-47"),
-                ("MFT Cluster Number:", str(boot_sector_data["cluster_MFT_start"]), "48-55"),
-                ("Size of MFT Entry:", str(boot_sector_data["entry_size"]), "64-64"),
-                ("Size of Index Record:", str(boot_sector_data["index_size"]), "68-68"),
-                ("Serial number:", f"{boot_sector_data['serial_number']:016X}", "72-79")
-            ]
-
-            self.update_data(data)
-        except Exception as e:
-            print(f"Error al mostrar los datos del sector de arranque: {str(e)}")   

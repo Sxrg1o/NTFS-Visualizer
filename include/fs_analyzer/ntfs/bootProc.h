@@ -9,5 +9,6 @@ bool read_boot_sector(FileSystemContext&);
 BootSector get_boot_sector(FileSystemContext&);
 void get_attr_def_info(FileSystemContext&);
 void get_volume_info(FileSystemContext&);
+bool initialize(FileSystemContext&);
 
 #endif
