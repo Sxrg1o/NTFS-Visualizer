@@ -38,8 +38,10 @@ class WelcomeScreen(QtWidgets.QWidget):
         drop_zone_layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
 
         icon_label = QtWidgets.QLabel()
-        icon = self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_DriveHDIcon)
-        icon_label.setPixmap(icon.pixmap(80, 80))
+        style = self.style()
+        if style:
+            icon = style.standardIcon(QtWidgets.QStyle.StandardPixmap.SP_DriveHDIcon)
+            icon_label.setPixmap(icon.pixmap(80, 80))
         icon_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         icon_label.setObjectName("dropZoneLabel")
 
@@ -79,24 +81,39 @@ class WelcomeScreen(QtWidgets.QWidget):
         if file_path:
             self.image_selected.emit(file_path)
 
-    def dragEnterEvent(self, event: QtGui.QDragEnterEvent):
-        if event.mimeData().hasUrls():
-            event.acceptProposedAction()
+    def dragEnterEvent(self, a0: QtGui.QDragEnterEvent | None):
+        if a0 is None:
+            return
+        mimeData = a0.mimeData()
+        if mimeData and mimeData.hasUrls():
+            a0.acceptProposedAction()
             self.drop_zone.setProperty("dragging", True)
-            self.drop_zone.style().polish(self.drop_zone)
+            style = self.drop_zone.style()
+            if style:
+                style.polish(self.drop_zone)
         else:
-            event.ignore()
+            a0.ignore()
 
-    def dragLeaveEvent(self, event: QtGui.QDragLeaveEvent):
+    def dragLeaveEvent(self, a0: QtGui.QDragLeaveEvent | None):
+        if a0 is None:
+            return
         self.drop_zone.setProperty("dragging", False)
-        self.drop_zone.style().polish(self.drop_zone)
+        style = self.drop_zone.style()
+        if style:
+            style.polish(self.drop_zone)
 
-    def dropEvent(self, event: QtGui.QDropEvent):
+    def dropEvent(self, a0: QtGui.QDropEvent | None):
+        if a0 is None:
+            return
         self.drop_zone.setProperty("dragging", False)
-        self.drop_zone.style().polish(self.drop_zone)
+        style = self.drop_zone.style()
+        if style:
+            style.polish(self.drop_zone)
 
-        urls = event.mimeData().urls()
-        if urls:
-            file_path = urls[0].toLocalFile()
-            if file_path and not QtCore.QDir(file_path).exists():
-                 self.image_selected.emit(file_path)
+        mimeData = a0.mimeData()
+        if mimeData:
+            urls = mimeData.urls()
+            if urls:
+                file_path = urls[0].toLocalFile()
+                if file_path and not QtCore.QDir(file_path).exists():
+                        self.image_selected.emit(file_path)

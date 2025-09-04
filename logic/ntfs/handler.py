@@ -32,6 +32,10 @@ class NTFSHandler:
         self.context = context
 
     def get_structured_boot_sector_data(self):
+        """
+        Devuelve una lista de diccionarios, donde cada uno describe un campo
+        del Boot Sector. Esta es la única fuente de verdad para la GUI.
+        """
         try:
             boot_sector = bindings.ntfs_get_boot_sector(self.context)
 
@@ -41,20 +45,81 @@ class NTFSHandler:
             serial_str = f"{boot_sector.serial_number:016X}"
             serial_str_formatted = ' '.join(serial_str[i:i+2] for i in range(0, len(serial_str), 2))
 
-            display_data = [
-                ("Jump Instruction", ' '.join(f'{b:02X}' for b in boot_sector.jump_instruction), "0-2"),
-                ("OEM ID", oem_id_str, "3-10"),
-                ("Bytes Per Sector", str(boot_sector.bytes_x_sector), "11-12"),
-                ("Sectors Per Cluster", str(boot_sector.sectors_x_cluster), "13"),
-                ("Total Sectors", str(boot_sector.sectors_x_volume), "40-47"),
-                ("MFT Cluster Number", str(boot_sector.cluster_MFT_start), "48-55"),
-                ("MFT Mirror Cluster Number", str(boot_sector.cluster_MFTMirr_start), "56-63"),
-                ("Serial Number", serial_str_formatted, "72-79"),
+            raw_entry_size = boot_sector.entry_size
+
+            if raw_entry_size > 127:
+                signed_entry_size = raw_entry_size - 256
+            else:
+                signed_entry_size = raw_entry_size
+
+            if signed_entry_size < 0:
+                real_entry_size = 1 << -signed_entry_size
+            else:
+                bytes_per_cluster = boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster
+                real_entry_size = signed_entry_size * bytes_per_cluster
+
+            mft_entry_size_str = f"{real_entry_size} bytes"
+
+            index_size_str = f"{boot_sector.index_size} clusters ({boot_sector.index_size * boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster} bytes)"
+
+            structure_definition = [
+                {
+                    "description": "Jump Instruction",
+                    "value": ' '.join(f'{b:02X}' for b in boot_sector.jump_instruction),
+                    "offset": 0, "size": 3
+                },
+                {
+                    "description": "OEM ID",
+                    "value": oem_id_str,
+                    "offset": 3, "size": 8
+                },
+                {
+                    "description": "Bytes Per Sector",
+                    "value": str(boot_sector.bytes_x_sector),
+                    "offset": 11, "size": 2
+                },
+                {
+                    "description": "Sectors Per Cluster",
+                    "value": str(boot_sector.sectors_x_cluster),
+                    "offset": 13, "size": 1
+                },
+                {
+                    "description": "Total Sectors",
+                    "value": str(boot_sector.sectors_x_volume),
+                    "offset": 40, "size": 8
+                },
+                {
+                    "description": "MFT Cluster Number",
+                    "value": str(boot_sector.cluster_MFT_start),
+                    "offset": 48, "size": 8
+                },
+                {
+                    "description": "MFT Mirror Cluster Number",
+                    "value": str(boot_sector.cluster_MFTMirr_start),
+                    "offset": 56, "size": 8
+                },
+                {
+                    "description": "Size of MFT Entry",
+                    "value": f"{mft_entry_size_str}",
+                    "offset": 64, "size": 1
+                },
+                {
+                    "description": "Size of Index Record",
+                    "value": f"{index_size_str}",
+                    "offset": 68, "size": 1
+                },
+                {
+                    "description": "Serial Number",
+                    "value": serial_str_formatted,
+                    "offset": 72, "size": 8
+                },
             ]
-            return display_data
+
+            return structure_definition
+
         except Exception as e:
             print(f"Error [Logic]: No se pudo procesar el boot sector: {e}")
-            return None
+            return []
 
     def get_raw_boot_sector_bytes(self) -> bytes:
         try:
@@ -63,24 +128,3 @@ class NTFSHandler:
         except Exception as e:
             print(f"Error [Logic]: No se pudo obtener los bytes del boot sector: {e}")
             return b''
-
-    def get_raw_boot_sector_hexdump(self):
-        try:
-            raw_bytes = bindings.ntfs_get_boot_sector_raw_bytes(self.context)
-            return self._format_bytes_to_hexdump(raw_bytes)
-        except Exception as e:
-            print(f"Error [Logic]: No se pudo generar el hexdump del boot sector: {e}")
-            return "Error al generar el hexdump."
-
-    def _format_bytes_to_hexdump(self, raw_bytes: bytes) -> str:
-        hex_lines = []
-        bytes_per_line = 16
-        for i in range(0, len(raw_bytes), bytes_per_line):
-            chunk = raw_bytes[i:i + bytes_per_line]
-
-            hex_part = ' '.join(f"{b:02x}" for b in chunk)
-            ascii_part = ''.join(chr(b) if 32 <= b < 127 else '.' for b in chunk)
-
-            hex_lines.append(f"{i:08x}  {hex_part:<49} |{ascii_part}|")
-
-        return "\n".join(hex_lines)

@@ -1,12 +1,10 @@
-import re
-from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QGridLayout, QLabel,
+from PyQt6.QtWidgets import (QWidget, QVBoxLayout,
                              QSizePolicy, QFrame, QPushButton, QHBoxLayout,
                              QTableWidget, QTableWidgetItem, QButtonGroup,
                              QStackedWidget, QAbstractItemView, QHeaderView)
-from PyQt6.QtGui import QFont, QColor
-from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QFont, QFontMetrics
 
-from gui.widgets.hex_view import HexView
+from gui.widgets.common.hex_view import HexView
 
 class BootSectorTab(QWidget):
     def __init__(self, logic_handler):
@@ -37,7 +35,7 @@ class BootSectorTab(QWidget):
         main_layout.addWidget(view_panel, 1)
 
         control_panel = QWidget()
-        control_panel.setFixedWidth(180)
+        control_panel.setFixedWidth(100)
         control_layout = QVBoxLayout(control_panel)
         control_layout.setContentsMargins(0, 0, 0, 0)
 
@@ -67,44 +65,78 @@ class BootSectorTab(QWidget):
 
     def create_structured_table(self):
         table = QTableWidget()
+        table.setObjectName("structuredTableView")
+
+        font = QFont()
+        font.setPointSize(12)
+        table.setFont(font)
+
         table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         table.setColumnCount(3)
         table.setHorizontalHeaderLabels(["Description", "Value", "Bytes"])
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        table.verticalHeader().setVisible(False)
-        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+
+        verticalHeader = table.verticalHeader()
+
+        assert verticalHeader is not None, "No debería pasar esto"
+
+        verticalHeader.setVisible(False)
+
+        font_metrics = QFontMetrics(font)
+        verticalHeader.setDefaultSectionSize(font_metrics.height() + 12)
+
+        horizontalHeader = table.horizontalHeader()
+
+        assert horizontalHeader is not None, "No debería pasar esto"
+
+        horizontalHeader.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        horizontalHeader.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        horizontalHeader.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         table.itemSelectionChanged.connect(self.on_selection_changed)
         return table
 
     def load_initial_data(self):
         try:
             self.structured_data = self.logic.get_structured_boot_sector_data()
+            if not self.structured_data:
+                print("No se recibieron datos estructurados del Boot Sector.")
+                return
+
             raw_bytes = self.logic.get_raw_boot_sector_bytes()
 
             self.structured_table.setRowCount(len(self.structured_data))
-            for row, (desc, value, bytes_range) in enumerate(self.structured_data):
-                self.structured_table.setItem(row, 0, QTableWidgetItem(desc))
-                self.structured_table.setItem(row, 1, QTableWidgetItem(value))
-                self.structured_table.setItem(row, 2, QTableWidgetItem(bytes_range))
+            for row, field_data in enumerate(self.structured_data):
+                self.structured_table.setItem(row, 0, QTableWidgetItem(field_data["description"]))
+                self.structured_table.setItem(row, 1, QTableWidgetItem(str(field_data["value"])))
+
+                offset = field_data["offset"]
+                size = field_data["size"]
+                range_str = f"{offset}" if size == 1 else f"{offset}-{offset + size - 1}"
+                self.structured_table.setItem(row, 2, QTableWidgetItem(range_str))
 
             color_map = {}
-            for desc, _, bytes_range_str in self.structured_data:
-                try:
-                    start_byte, end_byte = self.parse_byte_range(bytes_range_str)
-                    for i in range(start_byte, end_byte + 1):
-                        # TODO: Color mapping
-                        color_map[i] = "boot_sector"
-                except (ValueError, IndexError):
-                    continue
+            available_colors = [key for key in HexView.COLOR_PALETTE if key.startswith('color_')]
+            num_colors = len(available_colors)
+
+            if num_colors == 0:
+                self.hex_view.set_data(raw_bytes, {})
+                return
+
+            for i, field_data in enumerate(self.structured_data):
+                color_key_to_assign = available_colors[i % num_colors]
+
+                offset = field_data["offset"]
+                size = field_data["size"]
+
+                for byte_pos in range(offset, offset + size):
+                    color_map[byte_pos] = color_key_to_assign
 
             self.hex_view.set_data(raw_bytes, color_map)
 
         except Exception as e:
-            print(f"Error al cargar datos iniciales del Boot Sector: {e}")
+            print(f"Error en la capa de GUI al cargar datos del Boot Sector: {e}")
 
     def on_selection_changed(self):
         selected_items = self.structured_table.selectedItems()
@@ -115,19 +147,7 @@ class BootSectorTab(QWidget):
         self.button_raw.setChecked(True)
 
         selected_row = self.structured_table.row(selected_items[0])
-        _, _, bytes_range_str = self.structured_data[selected_row]
 
-        try:
-            start_byte, _ = self.parse_byte_range(bytes_range_str)
-            self.hex_view.goto_offset_input.setText(f"{start_byte:x}")
-            self.hex_view.goto_offset()
-        except (ValueError, IndexError):
-            pass
+        field_data = self.structured_data[selected_row]
 
-    def parse_byte_range(self, range_str: str):
-        if '-' in range_str:
-            start, end = map(int, range_str.split('-'))
-            return start, end
-        else:
-            byte_val = int(range_str)
-            return byte_val, byte_val
+        self.hex_view.highlight_range(field_data["offset"], field_data["size"])

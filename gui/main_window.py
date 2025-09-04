@@ -41,10 +41,6 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot(str)
     def load_image(self, file_path: str):
-        """
-        Este método se activa cuando la pantalla de bienvenida emite la señal.
-        Orquesta la carga de la imagen a través del módulo de lógica.
-        """
         print(f"MainWindow: Recibida señal para cargar imagen: {file_path}")
 
         handler = initialize_filesystem(file_path)
@@ -61,10 +57,6 @@ class MainWindow(QMainWindow):
                                  "Asegúrese de que es una imagen NTFS válida.")
 
     def transition_to_widget(self, target_widget):
-        """
-        Realiza una transición de fundido (fade) entre el widget actual
-        del QStackedWidget y un widget de destino.
-        """
         current_widget = self.stacked_widget.currentWidget()
 
         self.fade_out = QPropertyAnimation(current_widget, b"windowOpacity")
@@ -84,8 +76,9 @@ class MainWindow(QMainWindow):
         self.animation_group.addAnimation(self.fade_in)
 
         def on_animation_finished():
-            current_widget.setGraphicsEffect(None)
-            current_widget.setProperty("windowOpacity", 1.0)
+            if current_widget:
+                current_widget.setGraphicsEffect(None)
+                current_widget.setProperty("windowOpacity", 1.0)
 
         self.animation_group.finished.connect(on_animation_finished)
 

@@ -12,10 +12,6 @@ class Tabs(QWidget):
         main_layout.addWidget(self.tab_widget)
 
     def setup_views(self, logic_handler):
-        """
-        Este método crea y añade todas las pestañas con sus vistas específicas.
-        MainWindow lo llama DESPUÉS de que la imagen ha sido cargada.
-        """
         self.tab_widget.clear()
 
         # BootSector

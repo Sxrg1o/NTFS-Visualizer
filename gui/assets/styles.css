@@ -3,6 +3,7 @@ QWidget {
     background-color: #1e1e1e;
     color: #d4d4d4;
     font-family: "Inter", sans-serif;
+    border: none;
 }
 
 QMenuBar {
@@ -64,6 +65,10 @@ QPushButton:hover {
 }
 QPushButton:pressed {
     background-color: #2a2a2a;
+}
+QPushButton:checked {
+    background-color: #555555;
+    border-color: #777777;
 }
 #primaryButton {
     background-color: #6a6a6a;
@@ -156,4 +161,66 @@ QHeaderView::section {
 #segmentedButtonBottom:checked {
     background-color: #555555;
     color: white;
+}
+
+#hexTableView {
+    gridline-color: transparent;
+    border: 1px solid #3c3c3c;
+}
+
+#hexTableView::item {
+    border-bottom: 1px solid #3c3c3c;
+    border-right: none;
+    padding: 6px;
+}
+
+#hexTableView QHeaderView::section {
+    border-top: 0px;
+    border-left: 0px;
+    border-right: 1px solid #3c3c3c;
+    border-bottom: 1px solid #3c3c3c;
+    padding: 6px;
+}
+
+#structuredTableView::item {
+    padding: 0px 10px;
+    border-style: none;
+}
+
+QLineEdit {
+    background-color: #3c3c3c;
+    border: 1px solid #555555;
+    border-radius: 4px;
+    padding: 6px;
+}
+QScrollBar:vertical {
+    border: none;
+    background: #252526;
+    width: 10px;
+    margin: 0px 0px 0px 0px;
+}
+QScrollBar::handle:vertical {
+    background: #555555;
+    min-height: 20px;
+    border-radius: 5px;
+}
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+
+QScrollBar:horizontal {
+    border: none;
+    background: #252526;
+    height: 10px;
+    margin: 0px 0px 0px 0px;
+}
+QScrollBar::handle:horizontal {
+    background: #555555;
+    min-width: 20px;
+    border-radius: 5px;
+}
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal {
+    width: 0px;
 }

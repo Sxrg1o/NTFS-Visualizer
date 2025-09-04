@@ -7,7 +7,7 @@ CXXFLAGS += $(PYBIND_INCLUDES)
 
 INCLUDE_PATH = -Iinclude
 MODULE_NAME = bindings
-MODULE_PATH = bindings
+MODULE_PATH = bindings_lib
 MODULE = $(MODULE_PATH)/$(MODULE_NAME)$(shell $(PYTHON) -m pybind11 --extension-suffix)
 
 CORE_SRCS = $(wildcard src/core/*.cpp)
@@ -16,7 +16,7 @@ API_SRC = $(wildcard src/bindings/*.cpp)
 
 SRCS = $(CORE_SRCS) $(NTFS_SRCS) $(API_SRC)
 
-OBJ_DIR = bindings/obj
+OBJ_DIR = bindings_lib/obj
 OBJS = $(addprefix $(OBJ_DIR)/, $(notdir $(SRCS:.cpp=.o)))
 
 .PHONY: all c-build run clean venv help
