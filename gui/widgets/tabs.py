@@ -1,6 +1,7 @@
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QTabWidget, QLabel
 
 from gui.widgets.bootSector.boot_sector import BootSectorTab
+from gui.widgets.dataSector.data_area import DataAreaTab
 
 class Tabs(QWidget):
     def __init__(self):
@@ -24,9 +25,7 @@ class Tabs(QWidget):
         # self.tab_widget.addTab(mft_view, "MFT")
 
         # DataArea
-        # data_area_view = DataAreaTab(logic_handler)
-        # data_area_view.load_initial_data()
-        # self.tab_widget.addTab(data_area_view, "Data Area")
+        data_area_view = DataAreaTab(logic_handler)
+        self.tab_widget.addTab(data_area_view, "Data Area")
 
         self.tab_widget.addTab(QLabel("Contenido de la MFT irá aquí."), "MFT")
-        self.tab_widget.addTab(QLabel("Mapa de Clústeres irá aquí."), "Data Area")

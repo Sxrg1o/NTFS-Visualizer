@@ -13,6 +13,7 @@
 ClusterStatus analyze_clusters(FileSystemContext& context, uint64_t chunk) {
     ClusterStatus status;
     auto &image_meta = std::get<NTFSImage>(context.metadata);
+    uint64_t bytes_per_chunk = image_meta.boot_sector_info.sectors_x_cluster * image_meta.boot_sector_info.bytes_x_sector; //
     uint64_t total_clusters = image_meta.boot_sector_info.sectors_x_volume / image_meta.boot_sector_info.sectors_x_cluster;
     uint64_t max_chunks = (total_clusters + CLUSTERS_X_CHUNK - 1) / CLUSTERS_X_CHUNK;
 

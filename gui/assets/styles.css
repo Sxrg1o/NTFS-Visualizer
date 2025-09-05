@@ -224,3 +224,54 @@ QScrollBar::add-line:horizontal,
 QScrollBar::sub-line:horizontal {
     width: 0px;
 }
+
+#statsPanel {
+    background-color: #2d2d2d;
+    border-left: 1px solid #3c3c3c;
+}
+
+#statsHeader {
+    font-weight: 600;
+    text-transform: uppercase;
+    color: #a0a0a0;
+    border-bottom: 1px solid #3c3c3c;
+    padding-bottom: 5px;
+}
+
+#statsPanel QLabel {
+    font-size: 10pt;
+}
+
+#clusterScrollArea {
+    border: none;
+}
+
+#paginationControls {
+    background-color: #2d2d2d;
+    border-bottom: 1px solid #3c3c3c;
+}
+
+#paginationControls QPushButton {
+    border: none;
+    background-color: transparent;
+    font-size: 12pt;
+    font-weight: bold;
+    padding: 4px 12px;
+}
+
+#paginationControls QPushButton:disabled {
+    color: #6a6a6a;
+}
+
+#paginationControls QLineEdit {
+    font-size: 10pt;
+    text-align: center;
+}
+
+#statusBar {
+    background-color: #2d2d2d;
+    color: #a0a0a0;
+    padding: 4px 8px;
+    font-size: 9pt;
+    border-top: 1px solid #3c3c3c;
+}

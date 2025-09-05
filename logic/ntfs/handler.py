@@ -1,5 +1,6 @@
 import bindings
 import struct
+import math
 
 def initialize_filesystem(file_path: str):
     try:
@@ -30,6 +31,8 @@ def initialize_filesystem(file_path: str):
 class NTFSHandler:
     def __init__(self, context):
         self.context = context
+        self._volume_stats = None
+        self._cluster_counts = None
 
     def get_structured_boot_sector_data(self):
         """
@@ -128,3 +131,104 @@ class NTFSHandler:
         except Exception as e:
             print(f"Error [Logic]: No se pudo obtener los bytes del boot sector: {e}")
             return b''
+
+    def get_volume_statistics(self) -> dict:
+        """
+        Calcula y devuelve las estadísticas generales del volumen.
+        Esta función es un ejemplo perfecto de la capa de Lógica:
+        obtiene datos crudos del backend y los procesa en un formato
+        legible y útil para la GUI.
+        """
+        if self._volume_stats:
+            return self._volume_stats
+
+        try:
+            boot_sector = bindings.ntfs_get_boot_sector(self.context)
+
+            cluster_size = boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster
+            total_clusters = boot_sector.sectors_x_volume // boot_sector.sectors_x_cluster
+            total_size_bytes = total_clusters * cluster_size
+
+            counts = self._calculate_cluster_counts(total_clusters)
+
+            used_space_bytes = counts['used'] * cluster_size
+            free_space_bytes = counts['free'] * cluster_size
+
+            self._volume_stats = {
+                "total_size": self._format_bytes(total_size_bytes),
+                "used_space": self._format_bytes(used_space_bytes),
+                "free_space": self._format_bytes(free_space_bytes),
+                "cluster_size": self._format_bytes(cluster_size),
+                "total_clusters": f"{total_clusters:,}",
+                "used_clusters": f"{counts['used']:,}",
+                "free_clusters": f"{counts['free']:,}",
+                "bad_clusters": f"{counts['bad']:,}",
+            }
+            return self._volume_stats
+
+        except Exception as e:
+            print(f"Error [Logic]: No se pudieron calcular las estadísticas del volumen: {e}")
+            return {}
+
+    def get_cluster_statuses(self, start_cluster: int) -> list:
+        """
+        Obtiene el estado de un bloque de clústeres.
+        Este método es un wrapper directo sobre la función de C++.
+        La GUI lo llamará para saber de qué color pintar cada celda de la cuadrícula.
+        """
+        try:
+            status_obj = bindings.ntfs_get_cluster_status_chunk(self.context, start_cluster)
+            return status_obj.clusters
+        except Exception as e:
+            print(f"Error [Logic]: No se pudo obtener el estado de los clústeres {start_cluster}-{start_cluster}: {e}")
+            return []
+
+    def get_raw_cluster_bytes(self, cluster_number: int) -> bytes:
+        """
+        Obtiene los bytes crudos de un único clúster.
+        La GUI llamará a esto cuando el usuario haga clic en un clúster específico
+        para mostrar su contenido en el HexView.
+        """
+        try:
+            return bindings.ntfs_get_cluster_raw_bytes(self.context, cluster_number)
+        except Exception as e:
+            print(f"Error [Logic]: No se pudo leer el clúster {cluster_number}: {e}")
+            return b''
+
+    def _calculate_cluster_counts(self, total_clusters: int) -> dict:
+        """
+        Helper para contar todos los clústeres usados, libres y malos.
+        Itera sobre el $Bitmap en bloques para ser eficiente.
+        """
+        if self._cluster_counts:
+            return self._cluster_counts
+
+        counts = {'used': 0, 'free': 0, 'bad': 0}
+        chunk_size = 8192
+
+        for start in range(0, total_clusters, chunk_size):
+            statuses = self.get_cluster_statuses(start)
+
+            for status in statuses:
+                if status == bindings.ClusterStatusType.USED:
+                    counts['used'] += 1
+                elif status == bindings.ClusterStatusType.FREE:
+                    counts['free'] += 1
+                elif status == bindings.ClusterStatusType.BAD:
+                    counts['bad'] += 1
+
+        self._cluster_counts = counts
+        return self._cluster_counts
+
+    def _format_bytes(self, size_bytes: int) -> str:
+        """
+        Helper para formatear un tamaño en bytes a KB, MB, GB, etc.
+        Esta es una tarea típica de la capa de Lógica: preparar datos para presentación.
+        """
+        if size_bytes == 0:
+            return "0 B"
+        size_name = ("B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB")
+        i = int(math.floor(math.log(size_bytes, 1024)))
+        p = math.pow(1024, i)
+        s = round(size_bytes / p, 2)
+        return f"{s} {size_name[i]}"

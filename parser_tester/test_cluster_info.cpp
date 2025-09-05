@@ -93,7 +93,7 @@ void test_show_entry_data(FileSystemContext& context, uint64_t entry_num) {
     std::cout << "Resident: " << (data.is_resident ? "Yes" : "No") << std::endl;
     std::cout << "Logical size: " << data.logical_size << " bytes" << std::endl;
 
-    std::vector<uint8_t> data_portion = read_data_portion(context, data, 0, 500, entry_num);
+    std::vector<uint8_t> data_portion = read_data_portion(context, data, 0, data.logical_size, entry_num);
     std::cout << "\nData content (hex):\n";
     for (size_t i = 0; i < data_portion.size(); ++i) {
         if (i > 0 && i % 16 == 0) std::cout << std::endl;
@@ -159,7 +159,7 @@ void test_show_cluster_status(FileSystemContext& context, uint64_t chunk) {
     std::cout << "Cluster status:\n";
     int i = 0;
     for(auto &cluster : status.clusters) {
-        if(i % 16 == 0 && i != 0) std::cout << std::endl;
+        if(i % 32 == 0 && i != 0) std::cout << std::endl;
         std::cout << cluster << " ";
         i++;
     }
@@ -172,7 +172,7 @@ void print_usage(const char* prog_name) {
               << "  list_mft <start> <N>            - Lists N MFT entries starting from <start>.\n"
               << "  show_entry_data <entry_num>     - Shows details of $Data attribute from an entry.\n"
               << "  show_index <entry_num>          - Processes the index of an entry (dirs only).\n"
-              << "  show_cluster_status <chunk>     - Shows the status of a cluster.\n"
+              << "  show_cluster_status             - Shows the status of all clusters.\n"
               << std::endl;
 }
 
@@ -204,8 +204,8 @@ int main(int argc, char* argv[]) {
         test_show_index(*context, entry_num);
 
     } else if (command == "show_cluster_status" && argc == 4) {
-        uint64_t chunk_num = std::stoull(argv[3]);
-        test_show_cluster_status(*context, chunk_num);
+        uint64_t chunk = std::stoull(argv[3]);
+        test_show_cluster_status(*context, chunk);
 
     } else {
         std::cerr << "Error: Command or arguments invalid." << std::endl;

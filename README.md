@@ -1,4 +1,6 @@
 ## TODO LIST:
 
-* Complete api.cpp (100%)
-* JUST THEN start with GUI
+* Change Cluster Chunking logic
+* Fix Cluster Map View
+* Fix Cluster raw in API
+* Try to change Stats Panel info
