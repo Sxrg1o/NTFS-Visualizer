@@ -159,7 +159,7 @@ void test_show_cluster_status(FileSystemContext& context, uint64_t chunk) {
     std::cout << "Cluster status:\n";
     int i = 0;
     for(auto &cluster : status.clusters) {
-        if(i % 32 == 0 && i != 0) std::cout << std::endl;
+        if(i % 64 == 0 && i != 0) std::cout << std::endl;
         std::cout << cluster << " ";
         i++;
     }

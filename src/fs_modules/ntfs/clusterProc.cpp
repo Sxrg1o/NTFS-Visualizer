@@ -13,27 +13,31 @@
 ClusterStatus analyze_clusters(FileSystemContext& context, uint64_t chunk) {
     ClusterStatus status;
     auto &image_meta = std::get<NTFSImage>(context.metadata);
-    uint64_t bytes_per_chunk = image_meta.boot_sector_info.sectors_x_cluster * image_meta.boot_sector_info.bytes_x_sector; //
-    uint64_t total_clusters = image_meta.boot_sector_info.sectors_x_volume / image_meta.boot_sector_info.sectors_x_cluster;
-    uint64_t max_chunks = (total_clusters + CLUSTERS_X_CHUNK - 1) / CLUSTERS_X_CHUNK;
-
-    if (chunk >= max_chunks) {
-        chunk = max_chunks - 1;
-    }
-
-    uint64_t start_cluster = chunk * CLUSTERS_X_CHUNK;
-    uint64_t end_cluster = std::min(start_cluster + CLUSTERS_X_CHUNK, total_clusters);
-    uint64_t clusters_this_chunk = end_cluster - start_cluster;
+    uint64_t bytes_per_chunk = image_meta.boot_sector_info.sectors_x_cluster * image_meta.boot_sector_info.bytes_x_sector / 8; // Reading cluster-sized chunks
 
     // Read $Bitmap file
     MFTEntry bitmap_entry = read_mft_entry(context, MDF_BITMAP);
     MFTAttr* data_attr = find_attribute(bitmap_entry, ATTR_DATA, 0);
     DataAttr bitmap_data = read_data_attribute(context, data_attr, MDF_BITMAP);
 
-    uint64_t start_byte = start_cluster / 8;
+    uint64_t max_chunks = bitmap_data.logical_size / bytes_per_chunk; // This is how much clusters there are in bitmap non-resident $Data Attribute
+
+    // If too much... read last chunk
+    if (chunk >= max_chunks) {
+        std::cout << "Limit reached" << std::endl;
+        chunk = max_chunks - 1;
+    }
+
+    uint64_t start_byte = chunk * bytes_per_chunk;
+    uint64_t end_byte = std::min(start_byte + bytes_per_chunk, bitmap_data.logical_size);
+    uint64_t bytes_this_chunk = end_byte - start_byte;
+    uint64_t clusters_this_chunk = bytes_this_chunk * 8;
+
+    uint64_t start_cluster = start_byte * 8;
+    uint64_t end_cluster = end_byte * 8;
 
     // Reading $DATA from the bitmap
-    std::vector<uint8_t> bitmap_portion = read_data_portion(context, bitmap_data, chunk, clusters_this_chunk, MDF_BITMAP);
+    std::vector<uint8_t> bitmap_portion = read_data_portion(context, bitmap_data, start_byte, bytes_this_chunk, MDF_BITMAP);
 
     if (bitmap_portion.empty()) {
         status.clusters.resize(clusters_this_chunk, ClusterStatus::FREE);
