@@ -8,6 +8,6 @@
 #define CLUSTERS_X_CHUNK 1024
 
 ClusterStatus analyze_clusters(FileSystemContext&, uint64_t);
-std::string get_cluster_raw(FileSystemContext&, uint64_t);
+std::vector<uint8_t> read_raw_cluster(FileSystemContext&, uint64_t);
 
 #endif

@@ -17,8 +17,8 @@ class ClusterMapView(QWidget):
         ClusterStatusType.BAD: QColor("#E88388"),
     }
 
-    SQUARE_SIZE = 14
-    SQUARE_SPACING = 3
+    SQUARE_SIZE = 16
+    SQUARE_SPACING = 8
     NUM_COLS = 32
 
     def __init__(self, parent=None):

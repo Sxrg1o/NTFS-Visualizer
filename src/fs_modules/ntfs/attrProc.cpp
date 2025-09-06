@@ -52,10 +52,8 @@ MFTAttr* find_attribute(MFTEntry &entry, uint32_t type, uint32_t data_stream) {
     }
     // Find the attribute with the specified type and data stream
     for (auto &attr : entry.attrs) {
-        if (attr.header.type == type) {
-            if (attr.header.attr_id == data_stream) {
-                return &attr;
-            }
+        if (attr.header.type == type && attr.header.attr_id == data_stream) {
+            return &attr;
         }
     }
 
@@ -297,10 +295,8 @@ MFTAttr* find_attr_name(FileSystemContext& context, MFTEntry &entry, uint32_t ty
     }
     // Find the attribute with the specified type and name
     for (auto &attr : entry.attrs) {
-        if (attr.header.type == type) {
-            if (get_attr_custom_name(context, &attr, entry.number) == name) {
-                return &attr;
-            }
+        if (attr.header.type == type && get_attr_custom_name(context, &attr, entry.number) == name) {
+            return &attr;
         }
     }
 

@@ -275,3 +275,10 @@ QScrollBar::sub-line:horizontal {
     font-size: 9pt;
     border-top: 1px solid #3c3c3c;
 }
+#loadingTitle {
+    font-size: 28px;
+    font-weight: bold;
+}
+#loadingSubtitle {
+    color: #888;
+}

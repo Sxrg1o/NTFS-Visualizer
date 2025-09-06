@@ -13,7 +13,7 @@
 ClusterStatus analyze_clusters(FileSystemContext& context, uint64_t chunk) {
     ClusterStatus status;
     auto &image_meta = std::get<NTFSImage>(context.metadata);
-    uint64_t bytes_per_chunk = image_meta.boot_sector_info.sectors_x_cluster * image_meta.boot_sector_info.bytes_x_sector / 8; // Reading cluster-sized chunks
+    uint64_t bytes_per_chunk = (image_meta.boot_sector_info.sectors_x_cluster * image_meta.boot_sector_info.bytes_x_sector / 8) / 8; // Reading cluster-sized chunks
 
     // Read $Bitmap file
     MFTEntry bitmap_entry = read_mft_entry(context, MDF_BITMAP);
@@ -89,17 +89,17 @@ ClusterStatus analyze_clusters(FileSystemContext& context, uint64_t chunk) {
 }
 
 // Getting raw cluster info
-std::string get_cluster_raw(FileSystemContext& context, uint64_t cluster) {
+std::vector<uint8_t> read_raw_cluster(FileSystemContext& context, uint64_t cluster_number) {
     auto &image_meta = std::get<NTFSImage>(context.metadata);
-    uint64_t size = image_meta.boot_sector_info.bytes_x_sector * image_meta.boot_sector_info.sectors_x_cluster;
-    uint64_t offset = cluster * size;
+    uint64_t cluster_size = image_meta.boot_sector_info.bytes_x_sector * image_meta.boot_sector_info.sectors_x_cluster;
+    uint64_t offset = cluster_number * cluster_size;
+
     std::vector<uint8_t> data;
 
-    context.reader->seek(offset, false);
-    data.resize(size);
-    context.reader->read(data.data(), size);
+    if (context.reader->seek(offset, false) >= 0) {
+        data.resize(cluster_size);
+        context.reader->read(data.data(), cluster_size);
+    }
 
-    std::stringstream ss;
-    HexPrinter::print(data, ss);
-    return ss.str();
+    return data;
 }

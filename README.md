@@ -1,5 +1,5 @@
 ## TODO LIST:
 
-* Fix Cluster Map View
-* Fix Cluster raw in API
-* Try to change Stats Panel info
+* Stats Panel with current Chunk
+* Better styling and bugfix in Map View
+* Delete all hardcoded values

@@ -27,7 +27,6 @@ def initialize_filesystem(file_path: str):
         print(f"Error inesperado durante la inicialización: {e}")
         return None
 
-
 class NTFSHandler:
     def __init__(self, context):
         self.context = context
@@ -132,7 +131,7 @@ class NTFSHandler:
             print(f"Error [Logic]: No se pudo obtener los bytes del boot sector: {e}")
             return b''
 
-    def get_volume_statistics(self) -> dict:
+    def get_volume_statistics(self, **kwargs) -> dict:
         """
         Calcula y devuelve las estadísticas generales del volumen.
         Esta función es un ejemplo perfecto de la capa de Lógica:
@@ -170,17 +169,16 @@ class NTFSHandler:
             print(f"Error [Logic]: No se pudieron calcular las estadísticas del volumen: {e}")
             return {}
 
-    def get_cluster_statuses(self, start_cluster: int) -> list:
+    def get_cluster_statuses(self, chunk_index: int) -> list:
         """
         Obtiene el estado de un bloque de clústeres.
-        Este método es un wrapper directo sobre la función de C++.
-        La GUI lo llamará para saber de qué color pintar cada celda de la cuadrícula.
+        La GUI nos pasa directamente el chunk_index que C++ necesita.
         """
         try:
-            status_obj = bindings.ntfs_get_cluster_status_chunk(self.context, start_cluster)
+            status_obj = bindings.ntfs_get_cluster_status_chunk(self.context, chunk_index)
             return status_obj.clusters
         except Exception as e:
-            print(f"Error [Logic]: No se pudo obtener el estado de los clústeres {start_cluster}-{start_cluster}: {e}")
+            print(f"Error [Logic]: No se pudo obtener el estado para el chunk {chunk_index}: {e}")
             return []
 
     def get_raw_cluster_bytes(self, cluster_number: int) -> bytes:
@@ -197,17 +195,25 @@ class NTFSHandler:
 
     def _calculate_cluster_counts(self, total_clusters: int) -> dict:
         """
-        Helper para contar todos los clústeres usados, libres y malos.
-        Itera sobre el $Bitmap en bloques para ser eficiente.
+        Helper para contar todos los clústeres.
+        Ahora itera por chunks, de la misma forma que lo hace la GUI.
         """
         if self._cluster_counts:
             return self._cluster_counts
 
         counts = {'used': 0, 'free': 0, 'bad': 0}
-        chunk_size = 8192
 
-        for start in range(0, total_clusters, chunk_size):
-            statuses = self.get_cluster_statuses(start)
+        boot_sector = bindings.ntfs_get_boot_sector(self.context)
+        bytes_per_cluster = boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster
+        clusters_per_chunk = bytes_per_cluster
+
+        if clusters_per_chunk == 0:
+            return counts
+
+        total_chunks = math.ceil(total_clusters / clusters_per_chunk)
+
+        for chunk_num in range(total_chunks):
+            statuses = self.get_cluster_statuses(chunk_num)
 
             for status in statuses:
                 if status == bindings.ClusterStatusType.USED:

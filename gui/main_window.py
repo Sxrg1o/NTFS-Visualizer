@@ -3,6 +3,8 @@ import os
 from PyQt6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QMessageBox
 from PyQt6.QtCore import pyqtSlot, QPropertyAnimation, QEasingCurve, QParallelAnimationGroup
 from PyQt6.QtGui import QCloseEvent
+from utils.threading import ThreadPoolManager
+from gui.widgets.common.loading_screen import LoadingScreen
 
 from logic.ntfs.handler import initialize_filesystem
 from gui.widgets.menubar import MenuBar
@@ -22,12 +24,15 @@ class MainWindow(QMainWindow):
 
         self.context = None
         self.logic_handler = None
+        self.thread_manager = ThreadPoolManager.instance()
 
         self.tabs_screen = Tabs()
         self.welcome_screen = WelcomeScreen()
+        self.loading_screen = LoadingScreen()
 
         self.stacked_widget.addWidget(self.welcome_screen)
         self.stacked_widget.addWidget(self.tabs_screen)
+        self.stacked_widget.addWidget(self.loading_screen)
 
         self.menu_bar = MenuBar(self)
         self.menu_bar.connect_dark_theme()
@@ -37,24 +42,43 @@ class MainWindow(QMainWindow):
         self.menu_bar.toggle_theme(self.current_theme)
         self.load_theme(self.current_theme)
 
-        self.welcome_screen.image_selected.connect(self.load_image)
+        self.welcome_screen.image_selected.connect(self.start_image_load_process)
 
-    @pyqtSlot(str)
-    def load_image(self, file_path: str):
-        print(f"MainWindow: Recibida señal para cargar imagen: {file_path}")
-
+    def _load_task(self, file_path: str, progress_callback=None):
+        print("THREAD: Iniciando carga de sistema de archivos...")
         handler = initialize_filesystem(file_path)
 
-        if handler:
-            self.logic_handler = handler
-            self.context = handler.context
+        if not handler:
+            raise RuntimeError(f"Failed to initialize filesystem for {file_path}")
 
-            self.tabs_screen.setup_views(self.logic_handler)
-            self.transition_to_widget(self.tabs_screen)
-        else:
-            QMessageBox.critical(self, "Error de Carga",
-                                 "No se pudo cargar o verificar la imagen.\n"
-                                 "Asegúrese de que es una imagen NTFS válida.")
+        print("THREAD: Carga de sistema de archivos completa. Handler creado.")
+        return handler
+
+    @pyqtSlot(str)
+    def start_image_load_process(self, file_path: str):
+        self.stacked_widget.setCurrentWidget(self.loading_screen)
+
+        worker = self.thread_manager.submit_task(self._load_task, file_path)
+
+        worker.signals.result.connect(self._on_load_successful)
+        worker.signals.error.connect(self._on_load_error)
+
+
+    def _on_load_successful(self, handler):
+        print("MAIN: El hilo de carga terminó. Configurando vistas...")
+        self.logic_handler = handler
+        self.context = handler.context
+
+        self.tabs_screen.setup_views(self.logic_handler)
+
+        self.transition_to_widget(self.tabs_screen)
+
+    def _on_load_error(self, error_tuple):
+        print(f"MAIN: El hilo de carga falló. Error: {error_tuple[1]}")
+        QMessageBox.critical(self, "Loading Error",
+                                    f"Could not load or verify the image.\nError: {error_tuple[1]}")
+
+        self.stacked_widget.setCurrentWidget(self.welcome_screen)
 
     def transition_to_widget(self, target_widget):
         current_widget = self.stacked_widget.currentWidget()

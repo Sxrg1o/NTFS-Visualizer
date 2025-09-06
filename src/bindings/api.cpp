@@ -95,10 +95,10 @@ PYBIND11_MODULE(bindings, m) {
     m.def("ntfs_get_cluster_status_chunk", &analyze_clusters,
             "Devuelve el estado (libre, usado, malo) de un bloque de clústeres.");
 
-    m.def("ntfs_get_cluster_raw_bytes", [](FileSystemContext& context, uint64_t cluster_num) {
-        std::string raw_str = get_cluster_raw(context, cluster_num);
-        return py::bytes(raw_str);
-    }, "Devuelve los bytes crudos de un clúster específico.");
+    m.def("ntfs_get_cluster_raw_bytes", [](FileSystemContext& context, uint64_t cluster_number) {
+        std::vector<uint8_t> cluster_data = read_raw_cluster(context, cluster_number);
+        return py::bytes(reinterpret_cast<const char*>(cluster_data.data()),cluster_data.size());
+    }, "Devuelve los bytes crudos de un clúster específico.", py::arg("context"), py::arg("cluster_number"));
 
     // MFT Section
     py::class_<MFTAttrHeader>(m, "MFTAttrHeader")

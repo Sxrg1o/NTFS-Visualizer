@@ -64,13 +64,14 @@ public:
             std::cerr << "Stream not open" << std::endl;
             return -1;
         }
+        file.clear();
         file.read(reinterpret_cast<char*>(buffer), size);
-        if (file.fail() && !file.eof()) {
-            std::cerr << "Error reading file" << std::endl;
-            return -1;
-        }
         auto bytes_read = file.gcount();
         current_pos += bytes_read;
+        if (file.fail() && !file.eof()) {
+            std::cerr << "Error de lectura irrecuperable en el archivo" << std::endl;
+            return -1;
+        }
         return bytes_read;
     }
     int64_t tell() const override {
