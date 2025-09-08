@@ -6,6 +6,7 @@ class StatisticsPanel(QWidget):
         super().__init__(parent)
         self.setObjectName("statsPanel")
         self.setFixedWidth(300)
+        self.labels = {}
         self.setupUi()
 
     def setupUi(self):
@@ -18,9 +19,20 @@ class StatisticsPanel(QWidget):
         main_layout.addWidget(stats_header)
 
         stats_frame = QFrame()
-        self.stats_layout = QFormLayout(stats_frame)
-        self.stats_layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
-        self.stats_layout.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        stats_layout = QFormLayout(stats_frame)
+        stats_layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        stats_layout.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+
+        self.labels['total_clusters'] = QLabel("N/A")
+        self.labels['used_clusters'] = QLabel("N/A")
+        self.labels['free_clusters'] = QLabel("N/A")
+        self.labels['bad_clusters'] = QLabel("N/A")
+
+        stats_layout.addRow("Total Clusters:", self.labels['total_clusters'])
+        stats_layout.addRow("Used (page):", self.labels['used_clusters'])
+        stats_layout.addRow("Free (page):", self.labels['free_clusters'])
+        stats_layout.addRow("Bad (page):", self.labels['bad_clusters'])
+
         main_layout.addWidget(stats_frame)
 
         info_header = QLabel("CLUSTER INFORMATION")
@@ -28,23 +40,31 @@ class StatisticsPanel(QWidget):
         main_layout.addWidget(info_header)
 
         info_frame = QFrame()
-        self.info_layout = QFormLayout(info_frame)
-        self.info_layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
-        self.info_layout.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
-        main_layout.addWidget(info_frame)
+        info_layout = QFormLayout(info_frame)
+        info_layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        info_layout.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
 
+        self.labels['cluster_size'] = QLabel("N/A")
+        self.labels['total_size'] = QLabel("N/A")
+        self.labels['used_space'] = QLabel("N/A")
+        self.labels['free_space'] = QLabel("N/A")
+
+        info_layout.addRow("Cluster Size:", self.labels['cluster_size'])
+        info_layout.addRow("Total Size:", self.labels['total_size'])
+        info_layout.addRow("Used Space (page):", self.labels['used_space'])
+        info_layout.addRow("Free Space (page):", self.labels['free_space'])
+
+        main_layout.addWidget(info_frame)
         main_layout.addStretch()
 
-    def update_data(self, stats: dict):
-        while self.stats_layout.count(): self.stats_layout.takeAt(0).widget().deleteLater()
-        while self.info_layout.count(): self.info_layout.takeAt(0).widget().deleteLater()
+    def update_total_stats(self, stats: dict):
+        self.labels['total_clusters'].setText(stats.get("total_clusters", "N/A"))
+        self.labels['cluster_size'].setText(stats.get("cluster_size", "N/A"))
+        self.labels['total_size'].setText(stats.get("total_size", "N/A"))
 
-        self.stats_layout.addRow("Total Clusters:", QLabel(stats.get("total_clusters", "N/A")))
-        self.stats_layout.addRow("Used Clusters:", QLabel(stats.get("used_clusters", "N/A")))
-        self.stats_layout.addRow("Free Clusters:", QLabel(stats.get("free_clusters", "N/A")))
-        self.stats_layout.addRow("Bad Clusters:", QLabel(stats.get("bad_clusters", "N/A")))
-
-        self.info_layout.addRow("Cluster Size:", QLabel(stats.get("cluster_size", "N/A")))
-        self.info_layout.addRow("Total Size:", QLabel(stats.get("total_size", "N/A")))
-        self.info_layout.addRow("Used Space:", QLabel(stats.get("used_space", "N/A")))
-        self.info_layout.addRow("Free Space:", QLabel(stats.get("free_space", "N/A")))
+    def update_page_stats(self, stats: dict):
+        self.labels['used_clusters'].setText(stats.get("used_clusters", "N/A"))
+        self.labels['free_clusters'].setText(stats.get("free_clusters", "N/A"))
+        self.labels['bad_clusters'].setText(stats.get("bad_clusters", "N/A"))
+        self.labels['used_space'].setText(stats.get("used_space", "N/A"))
+        self.labels['free_space'].setText(stats.get("free_space", "N/A"))

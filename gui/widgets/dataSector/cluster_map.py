@@ -18,7 +18,7 @@ class ClusterMapView(QWidget):
     }
 
     SQUARE_SIZE = 16
-    SQUARE_SPACING = 8
+    SQUARE_SPACING = 6
     NUM_COLS = 32
 
     def __init__(self, parent=None):
@@ -49,6 +49,10 @@ class ClusterMapView(QWidget):
     def _get_cluster_from_pos(self, pos) -> int:
         col = pos.x() // (self.SQUARE_SIZE + self.SQUARE_SPACING)
         row = pos.y() // (self.SQUARE_SIZE + self.SQUARE_SPACING)
+
+        if not (0 <= col < self.NUM_COLS):
+            return -1
+
         local_cluster_index = row * self.NUM_COLS + col
 
         if 0 <= local_cluster_index < len(self.statuses_to_draw):

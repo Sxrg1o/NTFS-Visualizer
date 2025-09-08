@@ -238,8 +238,19 @@ QScrollBar::sub-line:horizontal {
     padding-bottom: 5px;
 }
 
-#statsPanel QLabel {
+#statsPanel QFormLayout QLabel {
+    color: #a0a0a0;
     font-size: 10pt;
+}
+
+#statsPanel QFormLayout QWidget {
+    color: #d4d4d4;
+    font-size: 10pt;
+    font-weight: 500;
+}
+
+#pageLabel {
+    background-color: #2d2d2d;
 }
 
 #clusterScrollArea {
@@ -252,15 +263,23 @@ QScrollBar::sub-line:horizontal {
 }
 
 #paginationControls QPushButton {
-    border: none;
+    border: 1px solid transparent;
     background-color: transparent;
-    font-size: 12pt;
-    font-weight: bold;
-    padding: 4px 12px;
+    padding: 6px;
+    border-radius: 4px;
+}
+
+#paginationControls QPushButton:hover {
+    background-color: #4a4a4a;
+    border: 1px solid #555555;
+}
+
+#paginationControls QPushButton:pressed {
+    background-color: #1e1e1e;
 }
 
 #paginationControls QPushButton:disabled {
-    color: #6a6a6a;
+    opacity: 0.4;
 }
 
 #paginationControls QLineEdit {

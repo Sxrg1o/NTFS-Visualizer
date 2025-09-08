@@ -2,7 +2,6 @@
 
 #include "../../../include/fs_analyzer/ntfs/clusterProc.h"
 #include "../../../include/fs_analyzer/core/context.h"
-#include "../../../include/fs_analyzer/utils/HexPrinter.h"
 #include "../../../include/fs_analyzer/ntfs/ntfs_structures.h"
 #include "../../../include/fs_analyzer/ntfs/entryProc.h"
 #include "../../../include/fs_analyzer/ntfs/attrProc.h"
@@ -13,7 +12,7 @@
 ClusterStatus analyze_clusters(FileSystemContext& context, uint64_t chunk) {
     ClusterStatus status;
     auto &image_meta = std::get<NTFSImage>(context.metadata);
-    uint64_t bytes_per_chunk = (image_meta.boot_sector_info.sectors_x_cluster * image_meta.boot_sector_info.bytes_x_sector / 8) / 8; // Reading cluster-sized chunks
+    uint64_t bytes_per_chunk = (image_meta.boot_sector_info.sectors_x_cluster * image_meta.boot_sector_info.bytes_x_sector / 8) / 4; // Reading cluster-sized chunks
 
     // Read $Bitmap file
     MFTEntry bitmap_entry = read_mft_entry(context, MDF_BITMAP);

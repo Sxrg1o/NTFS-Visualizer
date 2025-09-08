@@ -30,8 +30,7 @@ def initialize_filesystem(file_path: str):
 class NTFSHandler:
     def __init__(self, context):
         self.context = context
-        self._volume_stats = None
-        self._cluster_counts = None
+        self._global_info_cache = None
 
     def get_structured_boot_sector_data(self):
         """
@@ -131,48 +130,76 @@ class NTFSHandler:
             print(f"Error [Logic]: No se pudo obtener los bytes del boot sector: {e}")
             return b''
 
-    def get_volume_statistics(self, **kwargs) -> dict:
+    def get_pagination_info(self) -> dict:
         """
-        Calcula y devuelve las estadísticas generales del volumen.
-        Esta función es un ejemplo perfecto de la capa de Lógica:
-        obtiene datos crudos del backend y los procesa en un formato
-        legible y útil para la GUI.
+        Obtiene información global y de paginación.
+        Calcula el tamaño de página dinámicamente.
         """
-        if self._volume_stats:
-            return self._volume_stats
+        if self._global_info_cache:
+            return self._global_info_cache
 
         try:
             boot_sector = bindings.ntfs_get_boot_sector(self.context)
 
-            cluster_size = boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster
             total_clusters = boot_sector.sectors_x_volume // boot_sector.sectors_x_cluster
-            total_size_bytes = total_clusters * cluster_size
 
-            counts = self._calculate_cluster_counts(total_clusters)
+            clusters_per_page = (boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster) // 4
 
-            used_space_bytes = counts['used'] * cluster_size
-            free_space_bytes = counts['free'] * cluster_size
+            cluster_size = boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster
 
-            self._volume_stats = {
-                "total_size": self._format_bytes(total_size_bytes),
-                "used_space": self._format_bytes(used_space_bytes),
-                "free_space": self._format_bytes(free_space_bytes),
-                "cluster_size": self._format_bytes(cluster_size),
-                "total_clusters": f"{total_clusters:,}",
+            total_size = total_clusters * cluster_size
+
+            self._global_info_cache = {
+                'total_clusters': total_clusters,
+                'clusters_per_page': clusters_per_page,
+                'cluster_size': self._format_bytes(cluster_size),
+                'total_size': self._format_bytes(total_size),
+                'cluster_size_bytes': cluster_size
+            }
+            return self._global_info_cache
+        except Exception as e:
+            print(f"Error [Logic]: No se pudo obtener la información de paginación: {e}")
+            return {}
+
+    def get_data_for_chunk(self, chunk_index: int, cluster_size_bytes: int) -> dict:
+        """
+        Obtiene los datos y las estadísticas para un ÚNICO chunk/página.
+        """
+        try:
+            statuses = self.get_cluster_statuses(chunk_index)
+
+            counts = {'used': 0, 'free': 0, 'bad': 0}
+            for status in statuses:
+                if status == bindings.ClusterStatusType.USED:
+                    counts['used'] += 1
+                elif status == bindings.ClusterStatusType.FREE:
+                    counts['free'] += 1
+                elif status == bindings.ClusterStatusType.BAD:
+                    counts['bad'] += 1
+
+            if self._global_info_cache:
+                used_space_bytes = counts['used'] * cluster_size_bytes
+                free_space_bytes = counts['free'] * cluster_size_bytes
+
+            stats_por_pagina = {
                 "used_clusters": f"{counts['used']:,}",
                 "free_clusters": f"{counts['free']:,}",
                 "bad_clusters": f"{counts['bad']:,}",
+                "used_space": self._format_bytes(used_space_bytes),
+                "free_space": self._format_bytes(free_space_bytes)
             }
-            return self._volume_stats
 
+            return {
+                "stats": stats_por_pagina,
+                "statuses": statuses
+            }
         except Exception as e:
-            print(f"Error [Logic]: No se pudieron calcular las estadísticas del volumen: {e}")
-            return {}
+            print(f"Error [Logic]: No se pudieron obtener datos para el chunk {chunk_index}: {e}")
+            return {"stats": {}, "statuses": []}
 
     def get_cluster_statuses(self, chunk_index: int) -> list:
         """
-        Obtiene el estado de un bloque de clústeres.
-        La GUI nos pasa directamente el chunk_index que C++ necesita.
+        Este método se mantiene como un wrapper simple y rápido.
         """
         try:
             status_obj = bindings.ntfs_get_cluster_status_chunk(self.context, chunk_index)
@@ -192,39 +219,6 @@ class NTFSHandler:
         except Exception as e:
             print(f"Error [Logic]: No se pudo leer el clúster {cluster_number}: {e}")
             return b''
-
-    def _calculate_cluster_counts(self, total_clusters: int) -> dict:
-        """
-        Helper para contar todos los clústeres.
-        Ahora itera por chunks, de la misma forma que lo hace la GUI.
-        """
-        if self._cluster_counts:
-            return self._cluster_counts
-
-        counts = {'used': 0, 'free': 0, 'bad': 0}
-
-        boot_sector = bindings.ntfs_get_boot_sector(self.context)
-        bytes_per_cluster = boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster
-        clusters_per_chunk = bytes_per_cluster
-
-        if clusters_per_chunk == 0:
-            return counts
-
-        total_chunks = math.ceil(total_clusters / clusters_per_chunk)
-
-        for chunk_num in range(total_chunks):
-            statuses = self.get_cluster_statuses(chunk_num)
-
-            for status in statuses:
-                if status == bindings.ClusterStatusType.USED:
-                    counts['used'] += 1
-                elif status == bindings.ClusterStatusType.FREE:
-                    counts['free'] += 1
-                elif status == bindings.ClusterStatusType.BAD:
-                    counts['bad'] += 1
-
-        self._cluster_counts = counts
-        return self._cluster_counts
 
     def _format_bytes(self, size_bytes: int) -> str:
         """
