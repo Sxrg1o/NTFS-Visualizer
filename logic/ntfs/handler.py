@@ -4,23 +4,19 @@ import math
 
 def initialize_filesystem(file_path: str):
     try:
-        print("Logic: Creando contexto C++...")
         context = bindings.create_context(file_path, False)
         if not context:
             print("Error [Logic]: C++ no pudo crear el contexto (el archivo podría no existir o estar bloqueado).")
             return None
 
-        print("Logic: Verificando que sea un sistema de archivos NTFS...")
         if not bindings.verify_filesystem(context, "NTFS"):
             print("Error [Logic]: La imagen no parece ser un sistema de archivos NTFS válido.")
             return None
 
-        print("Logic: Inicializando metadata de NTFS (Boot Sector, $Volume, $AttrDef)...")
         if not bindings.ntfs_initialize(context):
             print("Error [Logic]: Falló la inicialización de la metadata de NTFS.")
             return None
 
-        print("Logic: ¡Inicialización completa! Creando manejador de lógica.")
         return NTFSHandler(context)
 
     except Exception as e:
@@ -232,3 +228,51 @@ class NTFSHandler:
         p = math.pow(1024, i)
         s = round(size_bytes / p, 2)
         return f"{s} {size_name[i]}"
+
+    def get_mft_entry_details(self, start_entry: int, count: int) -> dict:
+        """
+        Procesa las entradas de la MFT y sus atributos, devolviendo una
+        lista de diccionarios con la información detallada.
+        """
+        processed_data = {
+            'entries': [],
+            'slots_checked': 0
+        }
+        try:
+            mft_entries, slots_checked = bindings.ntfs_get_mft_entries_paginated(self.context, start_entry, count)
+
+            processed_data['slots_checked'] = slots_checked
+            for entry in mft_entries:
+                entry_dict = {
+                    'entry_number': entry.number,
+                    'file_name': bindings.ntfs_get_file_name(self.context, entry),
+                    'flags_string': bindings.ntfs_get_permissions_string(self.context, entry),
+                    'attributes': []
+                }
+
+                for attr in entry.attrs:
+                    is_non_resident = attr.header.resident_flag != 0
+                    attr_dict = {
+                        'type_name': bindings.ntfs_get_attribute_name(self.context, attr.header.type),
+                        'is_non_resident': is_non_resident,
+                        'data_runs': []
+                    }
+
+                    if is_non_resident:
+                        data_runs = bindings.ntfs_get_attribute_data_runs(self.context, entry, attr)
+                        for run in data_runs:
+                            run_dict = {
+                                'start_cluster': run.cluster_offset,
+                                'cluster_count': run.cluster_count,
+                                'is_sparse': run.is_sparse
+                            }
+                            attr_dict['data_runs'].append(run_dict)
+
+                    entry_dict['attributes'].append(attr_dict)
+
+                processed_data['entries'].append(entry_dict)
+
+        except Exception as e:
+            print(f"Error [Logic]: No se pudieron procesar las entradas de la MFT: {e}")
+
+        return processed_data

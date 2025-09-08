@@ -23,3 +23,7 @@ class FileSystemHandlerBase(ABC):
     @abstractmethod
     def get_raw_cluster_bytes(self, cluster_number: int) -> bytes:
         pass
+
+    @abstractmethod
+    def get_mft_entry_details(self, start_entry: int, count: int) -> dict:
+        pass

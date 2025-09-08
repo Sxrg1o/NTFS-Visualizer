@@ -1,7 +1,8 @@
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QTabWidget, QLabel
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QTabWidget
 
 from gui.widgets.bootSector.boot_sector import BootSectorTab
 from gui.widgets.dataSector.data_area import DataAreaTab
+from gui.widgets.mftSector.mft_tab import MFTTab
 
 class Tabs(QWidget):
     def __init__(self):
@@ -12,6 +13,7 @@ class Tabs(QWidget):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.addWidget(self.tab_widget)
         self.data_area_loaded = False
+        self.mft_loaded = False
 
     def setup_views(self, logic_handler):
         self.tab_widget.clear()
@@ -21,15 +23,12 @@ class Tabs(QWidget):
         self.tab_widget.addTab(self.boot_sector_view, "Boot Sector")
 
         # MFT
-        # mft_view = MFTTab(logic_handler)
-        # mft_view.load_initial_data()
-        # self.tab_widget.addTab(mft_view, "MFT")
+        self.mft_view = MFTTab(logic_handler)
+        self.tab_widget.addTab(self.mft_view, "MFT")
 
         # DataArea
         self.data_area_view = DataAreaTab(logic_handler)
         self.tab_widget.addTab(self.data_area_view, "Data Area")
-
-        self.tab_widget.addTab(QLabel("Contenido de la MFT irá aquí."), "MFT")
 
         self.tab_widget.currentChanged.connect(self.on_tab_changed)
 
@@ -37,3 +36,6 @@ class Tabs(QWidget):
         if self.tab_widget.widget(index) == self.data_area_view and not self.data_area_loaded:
             self.data_area_view.load_initial_data()
             self.data_area_loaded = True
+        if self.tab_widget.widget(index) == self.mft_view and not self.mft_loaded:
+            self.mft_view.go_to_page(0)
+            self.mft_loaded = True

@@ -118,8 +118,24 @@ PYBIND11_MODULE(bindings, m) {
         .def_readonly("attrs", &MFTEntry::attrs)
         .def_readonly("free_space", &MFTEntry::free_space);
 
+    py::class_<DataRun>(m, "DataRun")
+        .def(py::init<>())
+        .def_readonly("cluster_offset", &DataRun::cluster_offset, "El LCN absoluto de inicio del run.")
+        .def_readonly("cluster_count", &DataRun::cluster_count, "El número de clústeres contiguos en este run.")
+        .def_readonly("is_sparse", &DataRun::is_sparse, "Indica si el run es disperso (no ocupa espacio real).");
+
     m.def("ntfs_get_mft_entries_paginated", &read_entries,
-            "Devuelve una lista de objetos MFTEntry para una página específica.");
+          "Devuelve una tupla (lista_de_entradas, espacios_comprobados).");
+
+    m.def("ntfs_get_attribute_data_runs",
+        [](FileSystemContext& context, const MFTEntry& entry, MFTAttr& attr) -> std::vector<DataRun> {
+            if (attr.header.resident_flag == ATTR_RESIDENT) return {};
+            DataAttr data_attribute_info = read_data_attribute(context, &attr, entry.number);
+            return data_attribute_info.runs;
+        },
+        "Decodifica y devuelve la lista de DataRuns para un atributo no residente.",
+        py::arg("context"), py::arg("entry"), py::arg("attr")
+    );
 
     // Helpers
 

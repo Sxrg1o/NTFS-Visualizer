@@ -54,7 +54,6 @@ class ThreadPoolManager(QObject):
 
         super().__init__()
         self.threadpool = QThreadPool()
-        print(f"✅ Gestor de hilos iniciado. Máximo de hilos: {self.threadpool.maxThreadCount()}")
 
     def submit_task(self, fn, *args, **kwargs):
         """

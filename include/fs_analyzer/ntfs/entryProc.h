@@ -8,6 +8,6 @@
 MFTAttr read_attribute(FileSystemContext&);
 MFTEntry read_mft_entry(FileSystemContext&, uint64_t);
 std::vector<bool> get_entries_status(FileSystemContext&, uint64_t, uint64_t);
-std::vector<MFTEntry> read_entries(FileSystemContext&, uint64_t, int);
+std::pair<std::vector<MFTEntry>, size_t> read_entries(FileSystemContext&, uint64_t, int);
 
 #endif

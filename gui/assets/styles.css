@@ -301,3 +301,48 @@ QScrollBar::sub-line:horizontal {
 #loadingSubtitle {
     color: #888;
 }
+
+QSplitter::handle:horizontal {
+    background-color: #3c3c3c;
+    width: 1px;
+    margin: 4px 0px;
+}
+#panelHeader {
+    font-size: 10pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    color: #ffffff;
+    padding: 8px;
+    background-color: #2d2d2d;
+    border-radius: 4px;
+}
+#detailsPanel {
+    background-color: #252526;
+    border-left: 1px solid #3c3c3c;
+}
+#detailsTitle {
+    font-size: 11pt;
+    font-weight: normal;
+    color: #d4d4d4;
+    background-color: #252526;
+    padding-bottom: 5px;
+    border-bottom: 1px solid #3c3c3c;
+}
+#attributeButton,
+#actionButton {
+    background-color: #3c3c3c;
+    border: 1px solid #4a4a4a;
+    border-radius: 4px;
+    padding: 10px;
+    text-align: left;
+    font-size: 10pt;
+}
+#actionButton {
+    padding: 12px;
+    font-weight: bold;
+}
+#attributeButton:hover,
+#actionButton:hover {
+    background-color: #4a4a4a;
+    border: 1px solid #555555;
+}

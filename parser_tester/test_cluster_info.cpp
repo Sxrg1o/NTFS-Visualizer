@@ -43,7 +43,7 @@ std::unique_ptr<FileSystemContext> initialize(const std::string& image_path) {
 }
 
 void test_list_mft_entries(FileSystemContext& context, int start, int count) {
-    std::vector<MFTEntry> list = read_entries(context, start, count);
+    auto [list, slots_checked] = read_entries(context, start, count);
     for(MFTEntry entry : list) {
         /*auto format_filetime = [](uint64_t filetime) {
             // FILETIME es el número de 100-nanosegundos intervalos desde Enero 1, 1601
@@ -70,8 +70,28 @@ void test_list_mft_entries(FileSystemContext& context, int start, int count) {
         std::cout << std::left << std::setw(5) << entry.number << std::setw(20) << get_file_name(context, entry) <<
             std::setw(10) << data_size << std::right << get_file_permissions_string(context, entry) << std::endl;
         for(MFTAttr &attr : entry.attrs) {
-            std::cout << "Attribute type: " << get_attr_name(context, attr.header.type) << " - " << attr.header.attr_id <<
+            std::cout << "  Attribute type: " << get_attr_name(context, attr.header.type) << " - " << attr.header.attr_id <<
                 " (" << get_attr_custom_name(context, &attr, entry.number) << ") " << (attr.header.resident_flag ? " (Non-resident)" : " (Resident)") << std::endl;
+
+            if(attr.header.resident_flag) {
+                DataAttr data_attribute_info = read_data_attribute(context, &attr, entry.number);
+                std::cout << "Cluster List:" << std::endl;
+                for (const auto& run : data_attribute_info.runs) {
+                    if (run.is_sparse) {
+                        std::cout << "[Sparse Data]: " << run.cluster_count << " clusters (no allocated)" << std::endl;
+                        continue;
+                    }
+
+                    for (uint64_t i = 0; i < run.cluster_count; ++i) {
+                        if(i % 8 == 0 && i != 0) {
+                            std::cout << std::endl;
+                        }
+                        uint64_t absolute_cluster = run.cluster_offset + i;
+                        std::cout << absolute_cluster << " ";
+                    }
+                    std::cout << std::endl;
+                }
+            }
         }
         std::cout << std::endl;
     }

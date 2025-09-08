@@ -24,38 +24,38 @@ OBJS = $(addprefix $(OBJ_DIR)/, $(notdir $(SRCS:.cpp=.o)))
 all: c-build run
 
 c-build: $(MODULE)
-	@echo "✅ Módulo de C++ compilado y listo en $(MODULE_PATH)/"
+	@echo "Módulo de C++ compilado y listo en $(MODULE_PATH)/"
 
 $(MODULE): $(OBJS)
-	@echo "==> Enlazando el módulo de Python: $@"
+	@echo "Enlazando el módulo de Python: $@"
 	$(CXX) $(CXXFLAGS) -shared -o $@ $^
 
 $(OBJ_DIR)/%.o: src/core/%.cpp
 	@mkdir -p $(OBJ_DIR)
-	@echo "==> Compilando (core): $<"
+	@echo "Compilando (core): $<"
 	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
 
 $(OBJ_DIR)/%.o: src/fs_modules/ntfs/%.cpp
 	@mkdir -p $(OBJ_DIR)
-	@echo "==> Compilando (ntfs): $<"
+	@echo "Compilando (ntfs): $<"
 	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
 
 $(OBJ_DIR)/%.o: src/bindings/%.cpp
 	@mkdir -p $(OBJ_DIR)
-	@echo "==> Compilando (bindings): $<"
+	@echo "Compilando (bindings): $<"
 	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
 
 run:
-	@echo "🚀 Ejecutando la aplicación..."
+	@echo "Ejecutando la aplicación..."
 	PYTHONPATH=.:$(MODULE_PATH) $(PYTHON) gui/main_window.py
 
 clean:
-	@echo "🧹 Limpiando el proyecto..."
+	@echo "Limpiando el proyecto..."
 	rm -rf $(OBJ_DIR) $(MODULE)
 	find . -type d -name "__pycache__" -exec rm -rf {} +
 
 venv:
-	@echo "🐍 Creando entorno virtual..."
+	@echo "Creando entorno virtual..."
 	python3 -m venv .venv
 	$(PYTHON) -m pip install --upgrade pip
 	$(PYTHON) -m pip install pybind11 PyQt6

@@ -24,7 +24,6 @@ std::unordered_map<uint32_t, std::string> dosPermFlags = {
     {STDINF_ENCRYPTED, "Encrypted"}
 };
 
-
 // Reading a variable-length number from a byte array
 uint64_t read_var_length_number(const uint8_t* data, uint8_t size) {
     uint64_t result = 0;

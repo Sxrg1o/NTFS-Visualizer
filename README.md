@@ -1,3 +1,6 @@
 ## TODO LIST:
 
-* Time to do MFT Area
+* Add functionality to buttons
+* Make important attributes views
+* Make index view
+* Make structure view
