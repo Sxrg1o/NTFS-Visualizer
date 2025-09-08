@@ -33,7 +33,7 @@ class ClusterMapView(QWidget):
         self.statuses_to_draw = statuses
         self.update()
 
-    def paintEvent(self, event):
+    def paintEvent(self, a0):
         painter = QPainter(self)
 
         for i, status in enumerate(self.statuses_to_draw):
@@ -59,15 +59,19 @@ class ClusterMapView(QWidget):
             return self.start_cluster + local_cluster_index
         return -1
 
-    def mousePressEvent(self, event: QMouseEvent):
-        cluster_num = self._get_cluster_from_pos(event.pos())
+    def mousePressEvent(self, a0: QMouseEvent | None):
+        if a0 is None:
+            return
+        cluster_num = self._get_cluster_from_pos(a0.pos())
         if cluster_num != -1:
             self.cluster_clicked.emit(cluster_num)
 
-    def mouseMoveEvent(self, event: QMouseEvent):
-        cluster_num = self._get_cluster_from_pos(event.pos())
+    def mouseMoveEvent(self, a0: QMouseEvent | None):
+        if a0 is None:
+            return
+        cluster_num = self._get_cluster_from_pos(a0.pos())
         if cluster_num != -1:
             self.cluster_hovered.emit(cluster_num)
-            QToolTip.showText(event.globalPosition().toPoint(), f"Cluster: {cluster_num:,}", self)
+            QToolTip.showText(a0.globalPosition().toPoint(), f"Cluster: {cluster_num:,}", self)
         else:
             QToolTip.hideText()

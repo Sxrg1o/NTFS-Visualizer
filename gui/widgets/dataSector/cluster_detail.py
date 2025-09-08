@@ -8,7 +8,9 @@ class ClusterDetailDialog(QDialog):
         self.setMinimumSize(800, 600)
         self.setLayout(QVBoxLayout())
         self.hex_view = HexView()
-        self.layout().addWidget(self.hex_view)
+        layout = self.layout()
+        assert layout is not None
+        layout.addWidget(self.hex_view)
 
     def set_data(self, byte_data: bytes):
         self.hex_view.set_data(byte_data, {})
