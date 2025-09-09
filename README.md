@@ -1,6 +1,7 @@
 ## TODO LIST:
 
-* Add functionality to buttons
 * Make important attributes views
 * Make index view
 * Make structure view
+
+* Get Attribute Raw for Hex View

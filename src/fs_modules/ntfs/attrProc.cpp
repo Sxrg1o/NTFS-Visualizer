@@ -242,6 +242,7 @@ std::string get_file_permissions_string(FileSystemContext& context, MFTEntry& en
             result += name;
         }
     }
+    if(entry.header.flags & MFT_DIR) result += " Directory";
     return result.empty() ? "None" : result;
 }
 

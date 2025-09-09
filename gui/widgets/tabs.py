@@ -37,5 +37,4 @@ class Tabs(QWidget):
             self.data_area_view.load_initial_data()
             self.data_area_loaded = True
         if self.tab_widget.widget(index) == self.mft_view and not self.mft_loaded:
-            self.mft_view.go_to_page(0)
             self.mft_loaded = True
