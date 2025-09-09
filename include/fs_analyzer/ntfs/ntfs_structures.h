@@ -125,6 +125,7 @@ typedef struct {
 // Basic MFT Attributes
 
 #define ATTR_STDINF               0x10
+#define ATTR_ATTR_LIST            0x20
 #define ATTR_FILENAME             0x30
 #define ATTR_OBJECTID             0x40
 #define ATTR_SECURITY_DESC        0x50

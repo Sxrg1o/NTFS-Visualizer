@@ -233,6 +233,7 @@ std::string get_attr_name(FileSystemContext& context, uint32_t type) {
 // Getting a string with the file permissions based on the DOS permissions
 std::string get_file_permissions_string(FileSystemContext& context, MFTEntry& entry) {
     MFTAttr* stdinf_attr = find_attribute(entry, ATTR_STDINF, 0);
+    if(stdinf_attr == nullptr) return "No Permissions";
     StandardInfoAttr stdinf = get_stdinf_data(context, stdinf_attr, entry.number);
     uint32_t perms = stdinf.dos_perms;
     std::string result;
