@@ -1,10 +1,10 @@
 #!/bin/bash
 
-ARCHIVE="mount/test_arch.txt"
+ARCHIVE="mount/archivo_test.txt"
 
 echo "Contenido principal" > "$ARCHIVE"
 
-for i in $(seq 1 200); do
+for i in $(seq 1 20); do
   setfattr -n "user.DosStream.flujo_numero_$i" -v "Contenido del flujo $i" "$ARCHIVE"
 done
 

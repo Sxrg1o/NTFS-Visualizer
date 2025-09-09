@@ -46,4 +46,20 @@ public:
         return true;
     }
 
+    template<typename T>
+    static bool from_bytes(T& struct_obj, const std::vector<uint8_t>& bytes, size_t offset) {
+        static_assert(std::is_standard_layout<T>::value,
+                        "Only standard-layout structures");
+
+        if (offset + sizeof(T) > bytes.size()) {
+            std::cerr << "Byte vector too small for offset. Size: "
+                        << bytes.size() << " bytes, need " << sizeof(T)
+                        << " at offset " << offset << std::endl;
+            return false;
+        }
+
+        std::memcpy(&struct_obj, bytes.data() + offset, sizeof(T));
+        return true;
+    }
+
 };

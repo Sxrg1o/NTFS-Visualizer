@@ -16,5 +16,6 @@ std::string get_attr_name(FileSystemContext&, uint32_t);
 std::string get_file_permissions_string(FileSystemContext&, MFTEntry&);
 std::string get_attr_custom_name(FileSystemContext&, MFTAttr*, uint64_t);
 MFTAttr* find_attr_name(FileSystemContext&, MFTEntry &, uint32_t, std::string);
+std::vector<AttrListAttr> get_attribute_list_attr(FileSystemContext&, MFTAttr*, uint64_t);
 
 #endif

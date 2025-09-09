@@ -73,6 +73,21 @@ void test_list_mft_entries(FileSystemContext& context, int start, int count) {
             std::cout << "  Attribute type: " << get_attr_name(context, attr.header.type) << " - " << attr.header.attr_id <<
                 " (" << get_attr_custom_name(context, &attr, entry.number) << ") " << (attr.header.resident_flag ? " (Non-resident)" : " (Resident)") << std::endl;
 
+            if(attr.header.type == ATTR_ATTR_LIST) {
+                std::cout << "  [Attribute List Content]:" << std::endl;
+
+                std::vector<AttrListAttr> list_entries = get_attribute_list_attr(context, &attr, entry.number);
+
+                for (const auto& list_entry : list_entries) {
+                    uint64_t mft_record_num = 0;
+                    memcpy(&mft_record_num, list_entry.file_reference, 6);
+
+                    std::cout << "    -> Refers to Type: " << std::setw(25) << std::left << get_attr_name(context, list_entry.type)
+                                << " | Located in MFT Entry: " << mft_record_num
+                                << " | ID: " << list_entry.id << std::endl;
+                }
+            }
+
             if(attr.header.resident_flag) {
                 DataAttr data_attribute_info = read_data_attribute(context, &attr, entry.number);
                 std::cout << "Cluster List:" << std::endl;

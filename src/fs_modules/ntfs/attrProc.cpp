@@ -303,3 +303,28 @@ MFTAttr* find_attr_name(FileSystemContext& context, MFTEntry &entry, uint32_t ty
 
     return nullptr;
 }
+
+std::vector<AttrListAttr> get_attribute_list_attr(FileSystemContext& context, MFTAttr* attr_list_attribute, uint64_t entry_number) {
+    std::vector<AttrListAttr> entries;
+    DataAttr list_data_attr = read_data_attribute(context, attr_list_attribute, entry_number);
+    std::vector<uint8_t> raw_content = read_data_portion(context, list_data_attr, 0, list_data_attr.logical_size, entry_number);
+
+    if (raw_content.empty()) return entries;
+
+    size_t offset = 0;
+    while (offset < raw_content.size()) {
+        AttrListAttr current_entry;
+        if (!StructReader::from_bytes(current_entry, raw_content, offset)) {
+            std::cerr << "Error parsing an entry in ATTRIBUTE_LIST for MFT #" << entry_number << ". Stopping list parse." << std::endl;
+            break;
+        }
+        if (current_entry.length == 0) {
+            std::cerr << "Warning: Zero-length entry found in ATTRIBUTE_LIST for MFT #" << entry_number << ". Stopping list parse." << std::endl;
+            break;
+        }
+        entries.push_back(current_entry);
+        offset += current_entry.length;
+    }
+
+    return entries;
+}
