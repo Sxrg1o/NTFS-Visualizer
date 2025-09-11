@@ -231,10 +231,7 @@ std::string get_attr_name(FileSystemContext& context, uint32_t type) {
 }
 
 // Getting a string with the file permissions based on the DOS permissions
-std::string get_file_permissions_string(FileSystemContext& context, MFTEntry& entry) {
-    MFTAttr* stdinf_attr = find_attribute(entry, ATTR_STDINF, 0);
-    if(stdinf_attr == nullptr) return "No Permissions";
-    StandardInfoAttr stdinf = get_stdinf_data(context, stdinf_attr, entry.number);
+std::string get_file_permissions_string(MFTEntry& entry, StandardInfoAttr stdinf) {
     uint32_t perms = stdinf.dos_perms;
     std::string result;
     for (const auto& [flag, name] : dosPermFlags) {
@@ -253,8 +250,8 @@ StandardInfoAttr get_stdinf_data(FileSystemContext& context, MFTAttr* attr, uint
     auto bytes = read_data_portion(context, data, 0, data.logical_size, entry_number);
 
     StandardInfoAttr result;
-    if(!StructReader::from_bytes(result, bytes)) {
-        std::cerr << "Error reading vector of bytes" << std::endl;
+    if (!StructReader::from_bytes_flexible(result, bytes)) {
+        std::cerr << "Error reading vector of bytes with flexible reader" << std::endl;
         return {};
     }
 
@@ -304,10 +301,8 @@ MFTAttr* find_attr_name(FileSystemContext& context, MFTEntry &entry, uint32_t ty
     return nullptr;
 }
 
-std::vector<AttrListAttr> get_attribute_list_attr(FileSystemContext& context, MFTAttr* attr_list_attribute, uint64_t entry_number) {
+std::vector<AttrListAttr> get_attribute_list_attr(const std::vector<uint8_t>& raw_content) {
     std::vector<AttrListAttr> entries;
-    DataAttr list_data_attr = read_data_attribute(context, attr_list_attribute, entry_number);
-    std::vector<uint8_t> raw_content = read_data_portion(context, list_data_attr, 0, list_data_attr.logical_size, entry_number);
 
     if (raw_content.empty()) return entries;
 
@@ -315,11 +310,11 @@ std::vector<AttrListAttr> get_attribute_list_attr(FileSystemContext& context, MF
     while (offset < raw_content.size()) {
         AttrListAttr current_entry;
         if (!StructReader::from_bytes(current_entry, raw_content, offset)) {
-            std::cerr << "Error parsing an entry in ATTRIBUTE_LIST for MFT #" << entry_number << ". Stopping list parse." << std::endl;
+            std::cerr << "Error parsing an entry in ATTRIBUTE_LIST. Stopping list parse." << std::endl;
             break;
         }
         if (current_entry.length == 0) {
-            std::cerr << "Warning: Zero-length entry found in ATTRIBUTE_LIST for MFT #" << entry_number << ". Stopping list parse." << std::endl;
+            std::cerr << "Warning: Zero-length entry found in ATTRIBUTE_LIST. Stopping list parse." << std::endl;
             break;
         }
         entries.push_back(current_entry);
