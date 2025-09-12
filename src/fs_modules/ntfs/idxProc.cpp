@@ -56,25 +56,34 @@ IdxEntryHead get_index_entry_header(FileSystemContext& context) {
 }
 
 // Get an entry from an index node
-IdxEntry get_index_entry(FileSystemContext& context, bool is_root) {
+IdxEntry get_index_entry(FileSystemContext& context, bool is_root, std::string attr_name) {
     // Strictly after processing the index node header, we should have the offset
     IdxEntry entry = {};
     IdxEntryHead head = get_index_entry_header(context);
-    uint64_t remaining = head.length_entry - head.length_stream - sizeof(IdxEntryHead);
+    uint64_t remaining = head.length_entry - sizeof(IdxEntryHead);
 
     // Process the index entry content depending on its type
     std::vector<uint8_t> content;
     std::vector<uint8_t> vcn;
-    content.resize(head.length_stream);
+
+    if(attr_name == "$I30") {
+        remaining -= head.length_stream;
+        content.resize(head.length_stream);
+    } else {
+        content.resize(remaining);
+        remaining = 0;
+    }
+
     vcn.resize(sizeof(uint64_t));
 
     if(head.length_stream > 0) {
-        context.reader->read(content.data(), head.length_stream);
+        context.reader->read(content.data(), content.size());
     }
     if(head.flags & IDX_SUBNODE) {
         context.reader->read(vcn.data(), sizeof(uint64_t));
         entry.child_vcn = *reinterpret_cast<uint64_t*>(vcn.data());
-        remaining -= sizeof(uint64_t);
+        if(remaining > 0) remaining -= sizeof(uint64_t);
+
     }
 
     entry.head = head;
@@ -90,7 +99,7 @@ IdxEntry get_index_entry(FileSystemContext& context, bool is_root) {
 
     if(!is_root) {
         if(head.flags & IDX_SUBNODE) {        // If it has child, we must read it
-            entry.child = std::make_shared<IdxNode>(get_index_node(context, is_root));
+            entry.child = std::make_shared<IdxNode>(get_index_node(context, is_root, attr_name));
         }
     }
 
@@ -98,7 +107,7 @@ IdxEntry get_index_entry(FileSystemContext& context, bool is_root) {
 }
 
 // Process an index node an get its entries
-IdxNode get_index_node(FileSystemContext& context, bool is_root) {
+IdxNode get_index_node(FileSystemContext& context, bool is_root, std::string attr_name) {
     IdxNode node = {};
     IdxNodeHead header = get_index_node_header(context);
     uint64_t offset = header.start_off - sizeof(IdxNodeHead);
@@ -106,7 +115,7 @@ IdxNode get_index_node(FileSystemContext& context, bool is_root) {
     context.reader->seek(offset, true);
     // Get entries from the node
     while(true) {
-        IdxEntry entry = get_index_entry(context, is_root);
+        IdxEntry entry = get_index_entry(context, is_root, attr_name);
         node.entries.push_back(entry);
         if(entry.head.flags & IDX_LAST || entry.head.length_stream == 0) break;      // It will still read the last entry (generally empty)
     }
@@ -114,7 +123,7 @@ IdxNode get_index_node(FileSystemContext& context, bool is_root) {
 }
 
 // Process an index record given its VCN
-IdxRecord get_index_record(FileSystemContext& context, MFTAttr *attr, uint64_t entry_number, uint64_t vcn) {
+IdxRecord get_index_record(FileSystemContext& context, MFTAttr *attr, uint64_t entry_number, uint64_t vcn, std::string attr_name) {
     auto &image_meta = std::get<NTFSImage>(context.metadata);
     // $INDEX_ALLOCATION is always non-resident
     IdxRecord record = {};
@@ -133,7 +142,7 @@ IdxRecord get_index_record(FileSystemContext& context, MFTAttr *attr, uint64_t e
     record.head = head;
 
     // Now we can read the node
-    IdxNode node = get_index_node(context, false);
+    IdxNode node = get_index_node(context, false, attr_name);
     record.node = node;
 
     return record;
@@ -149,13 +158,13 @@ IdxRoot get_index(FileSystemContext& context, uint64_t entry_number, std::string
 
     if(index_root_attr == nullptr) return root;
 
-    std::string file_name = get_file_name(context, entry);       // We need this to differentiate $Quota $O and $ObjId $O indexes
+    std::string attr_name = get_attr_custom_name(context, index_root_attr, entry_number);       // We need this to differentiate $Quota $O and $ObjId $O indexes
     IdxRootHead root_head = read_index_root_header(context, index_root_attr, entry_number);
 
     root.head = root_head;
 
     // First get the index root node,
-    IdxNode node = get_index_node(context, true);
+    IdxNode node = get_index_node(context, true, attr_name);
     root.node = node;
 
     // Now we need to examine $INDEX_ALLOCATION nodes/records if it exists
@@ -168,7 +177,7 @@ IdxRoot get_index(FileSystemContext& context, uint64_t entry_number, std::string
         for(IdxEntry &entry : root.node.entries) {
             if(entry.head.flags & IDX_SUBNODE) {
                 // We have a child node, so we need to read it
-                IdxRecord record = get_index_record(context, index_alloc_attr, entry_number, entry.child_vcn);
+                IdxRecord record = get_index_record(context, index_alloc_attr, entry_number, entry.child_vcn, attr_name);
                 IdxNode node = record.node;
 
                 auto node_ptr = std::make_shared<IdxNode>(node);

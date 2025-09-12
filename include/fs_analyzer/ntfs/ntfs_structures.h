@@ -405,6 +405,64 @@ typedef struct {
 #define CORRUPT 0x00000400
 #define PENDING_DELETES 0x00000800
 
+// $Secure
+
+// Self relative Sec Descriptor
+
+typedef struct {
+    uint8_t revision;
+    uint8_t padding;
+    uint16_t control;
+    uint32_t owner;
+    uint32_t group;
+    uint32_t system_acl;
+    uint32_t disc_acl;
+} SelfRelSecDesc;
+
+// $SDS ($Data attribute)
+typedef struct {
+    uint32_t hash;
+    uint32_t sec_id;
+    uint64_t offset;
+    uint32_t size;
+    SelfRelSecDesc self_rel_sec_desc;
+} SDSEntry;
+
+// $SDH (Index with Hash)
+
+typedef struct {
+    uint16_t offset_data;
+    uint16_t size_data;
+    uint32_t unused;
+    uint16_t size_index_entry;
+    uint16_t size_index_key;
+    uint16_t flags;
+    uint16_t unused2;
+    uint32_t hash_key;
+    uint32_t sec_id_key;
+    uint32_t hash_data;
+    uint32_t sec_id_data;
+    uint64_t offset_sds;
+    uint32_t size_sds;
+    uint32_t unused3;
+} SDHEntry;
+
+// $SII (Index with Id)
+typedef struct {
+    uint16_t offset_data;
+    uint16_t size_data;
+    uint32_t unused;
+    uint16_t size_index_entry;
+    uint16_t size_index_key;
+    uint16_t flags;
+    uint16_t unused2;
+    uint32_t sec_id_key;
+    uint32_t hash_data;
+    uint32_t sec_id_data;
+    uint64_t offset_sds;
+    uint32_t size_sds;
+} SIIEntry;
+
 /**** Complete data structures for NTFS ****/
 
 struct ClusterStatus {

@@ -157,7 +157,7 @@ void print_attr_list(FileSystemContext& context, const std::vector<uint8_t>& dat
 }
 
 void print_filename(const std::vector<uint8_t>& data_portion) {
-
+    FileNameAttr filename_attr;
 }
 
 void test_show_entry(FileSystemContext& context, uint64_t entry_num) {
@@ -187,7 +187,6 @@ void test_show_entry(FileSystemContext& context, uint64_t entry_num) {
                 break;
         }
     }
-
 }
 
 void print_node(const IdxNode& node) {
@@ -213,7 +212,7 @@ void print_node(const IdxNode& node) {
 }
 
 void test_show_index(FileSystemContext& context, uint64_t entry_num) {
-    IdxRoot root = get_index(context, entry_num, "$I30");
+    IdxRoot root = get_index(context, entry_num, "$SII");
     IdxNode root_node = root.node;
     print_node(root_node);
 }

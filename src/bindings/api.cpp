@@ -142,8 +142,21 @@ PYBIND11_MODULE(bindings, m) {
     m.def("ntfs_get_file_name", &get_file_name,
             "Obtiene el nombre del archivo a partir de una MFTEntry.");
 
-    m.def("ntfs_get_permissions_string", &get_file_permissions_string,
-            "Obtiene el string de permisos a partir de una MFTEntry.");
+    m.def("ntfs_get_permissions_string",
+        [](FileSystemContext& context, MFTEntry& entry) -> std::string {
+            std::string permissions = "";
+            MFTAttr* stdinf_attr = find_attribute(entry, ATTR_STDINF, 0);
+            if(stdinf_attr == nullptr)  {
+                permissions = "No Permissions";
+            } else {
+                StandardInfoAttr stdinf = get_stdinf_data(context, stdinf_attr, entry.number);
+                permissions = get_file_permissions_string(entry, stdinf);
+            }
+            return permissions;
+        },
+        "Obtiene el string de permisos a partir de una MFTEntry.",
+        py::arg("context"), py::arg("entry")
+    );
 
     m.def("ntfs_get_attribute_name", &get_attr_name,
             "Devuelve el nombre de un tipo de atributo (ej. '$DATA').");
