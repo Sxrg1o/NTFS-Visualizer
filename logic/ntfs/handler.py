@@ -254,6 +254,8 @@ class NTFSHandler:
                     is_non_resident = attr.header.resident_flag != 0
                     attr_dict = {
                         'type_name': bindings.ntfs_get_attribute_name(self.context, attr.header.type),
+                        'type_code': attr.header.type,
+                        'attr_id': attr.header.attr_id,
                         'is_non_resident': is_non_resident,
                         'data_runs': []
                     }
@@ -276,3 +278,27 @@ class NTFSHandler:
             print(f"Error [Logic]: No se pudieron procesar las entradas de la MFT: {e}")
 
         return processed_data
+
+    def get_raw_attribute_bytes(self, entry_number, attr_type, attr_id):
+        try:
+            mft_entry_obj = bindings.ntfs_get_mft_entry(self.context, entry_number)
+
+            if not mft_entry_obj or mft_entry_obj.number != entry_number:
+                print(f"Error [Logic]: No se pudo encontrar la entrada MFT {entry_number}.")
+                return None
+
+            target_attr_obj = None
+            for attr in mft_entry_obj.attrs:
+                if attr.header.type == attr_type and attr.header.attr_id == attr_id:
+                    target_attr_obj = attr
+                    break
+
+            if not target_attr_obj:
+                print(f"Error [Logic]: No se encontró el atributo con tipo {attr_type} e ID {attr_id}.")
+                return None
+
+            return bindings.ntfs_get_raw_attribute_bytes(self.context, mft_entry_obj, target_attr_obj)
+
+        except Exception as e:
+            print(f"Error [Logic]: No se pudo obtener los bytes del atributo: {e}")
+            return None

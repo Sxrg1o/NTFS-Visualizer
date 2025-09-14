@@ -127,6 +127,9 @@ PYBIND11_MODULE(bindings, m) {
     m.def("ntfs_get_mft_entries_paginated", &read_entries,
           "Devuelve una tupla (lista_de_entradas, espacios_comprobados).");
 
+    m.def("ntfs_get_mft_entry", &read_mft_entry,
+          "Devuelve una entrada MFT específica.");
+
     m.def("ntfs_get_attribute_data_runs",
         [](FileSystemContext& context, const MFTEntry& entry, MFTAttr& attr) -> std::vector<DataRun> {
             if (attr.header.resident_flag == ATTR_RESIDENT) return {};
@@ -134,6 +137,16 @@ PYBIND11_MODULE(bindings, m) {
             return data_attribute_info.runs;
         },
         "Decodifica y devuelve la lista de DataRuns para un atributo no residente.",
+        py::arg("context"), py::arg("entry"), py::arg("attr")
+    );
+
+    m.def("ntfs_get_raw_attribute_bytes",
+        [](FileSystemContext& context, const MFTEntry& entry, MFTAttr& attr) {
+            DataAttr data_attribute_info = read_data_attribute(context, &attr, entry.number);
+            std::vector<uint8_t> data = read_data_portion(context, data_attribute_info, 0, data_attribute_info.logical_size, entry.number);
+            return py::bytes(reinterpret_cast<const char*>(data.data()),data.size());
+        },
+        "Decodifica y devuelve el contenido del atributo en bytes.",
         py::arg("context"), py::arg("entry"), py::arg("attr")
     );
 
