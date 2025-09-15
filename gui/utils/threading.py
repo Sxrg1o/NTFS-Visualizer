@@ -2,15 +2,6 @@ import traceback
 from PyQt6.QtCore import QObject, QRunnable, pyqtSlot, pyqtSignal, QThreadPool
 
 class WorkerSignals(QObject):
-    """
-    Define las señales disponibles desde un hilo de trabajo genérico.
-
-    Señales:
-        finished: No lleva datos, solo indica que la tarea terminó.
-        error: Emite una tupla (tipo_excepcion, excepcion, traceback_str).
-        result: Emite el objeto resultado de la función ejecutada.
-        progress: Emite un int para reportar el progreso.
-    """
     finished = pyqtSignal()
     error = pyqtSignal(tuple)
     result = pyqtSignal(object)
@@ -56,17 +47,6 @@ class ThreadPoolManager(QObject):
         self.threadpool = QThreadPool()
 
     def submit_task(self, fn, *args, **kwargs):
-        """
-        Envía una tarea para ser ejecutada en el pool de hilos.
-
-        Args:
-            fn: La función que se ejecutará.
-            *args: Argumentos posicionales para la función.
-            **kwargs: Argumentos de palabra clave para la función.
-
-        Returns:
-            El worker creado.
-        """
         worker = GenericWorker(fn, *args, **kwargs)
         self.threadpool.start(worker)
         return worker

@@ -1,17 +1,19 @@
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel
-from PyQt6.QtCore import pyqtSignal, Qt
+from PyQt6.QtCore import Qt
+
+from gui.utils.signals import app_signals
+from logic.ntfs.models import MFTEntry
 
 class IndexTreeView(QWidget):
-    back_requested = pyqtSignal()
-
-    def __init__(self, logic_handler, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.logic = logic_handler
+        self.setupUi()
 
+    def setupUi(self):
         layout = QVBoxLayout(self)
         back_btn = QPushButton("← Regresar a la tabla MFT")
         back_btn.setObjectName("actionButton")
-        back_btn.clicked.connect(self.back_requested.emit)
+        back_btn.clicked.connect(app_signals.return_to_mft_main_view.emit)
 
         title_label = QLabel("Index Tree View")
         title_label.setObjectName("detailsTitle")
@@ -23,5 +25,5 @@ class IndexTreeView(QWidget):
         layout.addWidget(title_label)
         layout.addWidget(placeholder, 1)
 
-    def load_data(self, entry_data: dict):
+    def load_data(self, entry_data: MFTEntry):
         """hola"""

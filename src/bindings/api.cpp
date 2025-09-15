@@ -8,6 +8,7 @@
 #include "../../include/fs_analyzer/ntfs/clusterProc.h"
 #include "../../include/fs_analyzer/ntfs/entryProc.h"
 #include "../../include/fs_analyzer/ntfs/idxProc.h"
+#include "./api_contract.h"
 
 namespace py = pybind11;
 
@@ -118,17 +119,144 @@ PYBIND11_MODULE(bindings, m) {
         .def_readonly("attrs", &MFTEntry::attrs)
         .def_readonly("free_space", &MFTEntry::free_space);
 
+    struct MFTEntryLayout {
+        MFTEntryHeader header;
+        std::vector<AttributeLayout> attributes;
+        uint64_t free_space_size;
+    };
+
     py::class_<DataRun>(m, "DataRun")
         .def(py::init<>())
         .def_readonly("cluster_offset", &DataRun::cluster_offset, "El LCN absoluto de inicio del run.")
         .def_readonly("cluster_count", &DataRun::cluster_count, "El número de clústeres contiguos en este run.")
         .def_readonly("is_sparse", &DataRun::is_sparse, "Indica si el run es disperso (no ocupa espacio real).");
 
-    m.def("ntfs_get_mft_entries_paginated", &read_entries,
-          "Devuelve una tupla (lista_de_entradas, espacios_comprobados).");
+    py::class_<AttributeDataRuns>(m, "AttributeDataRun")
+        .def(py::init<>())
+        .def_readonly("type_code", &AttributeDataRuns::type_code)
+        .def_readonly("attr_id", &AttributeDataRuns::attr_id)
+        .def_readonly("runs", &AttributeDataRuns::runs);
 
-    m.def("ntfs_get_mft_entry", &read_mft_entry,
-          "Devuelve una entrada MFT específica.");
+    py::class_<AttributeListEntry>(m, "AttributeListEntry")
+        .def(py::init<>())
+        .def_readonly("type", &AttributeListEntry::type)
+        .def_readonly("mft_reference", &AttributeListEntry::mft_reference)
+        .def_readonly("id", &AttributeListEntry::id)
+        .def_readonly("name", &AttributeListEntry::name);
+
+    py::class_<AttributeLayout>(m, "AttributeLayout")
+        .def(py::init<>())
+        .def_readonly("header", &AttributeLayout::header)
+        .def_readonly("name", &AttributeLayout::name)
+        .def_readonly("custom_name", &AttributeLayout::custom_name)
+        .def_readonly("special_data", &AttributeLayout::special_data);
+
+    py::class_<MFTEntryLayout>(m, "MFTEntryLayout")
+        .def(py::init<>())
+        .def_readonly("header", &MFTEntryLayout::header)
+        .def_readonly("attributes", &MFTEntryLayout::attributes)
+        .def_readonly("free_space_size", &MFTEntryLayout::free_space_size);
+
+    py::class_<AttributeSummary>(m, "AttributeSummary")
+        .def_readonly("type_code", &AttributeSummary::type_code)
+        .def_readonly("attr_id", &AttributeSummary::attr_id)
+        .def_readonly("is_non_resident", &AttributeSummary::is_non_resident)
+        .def_readonly("type_name", &AttributeSummary::type_name)
+        .def_readonly("custom_name", &AttributeSummary::custom_name);
+
+    py::class_<MFTEntrySummary>(m, "MFTEntrySummary")
+        .def_readonly("entry_number", &MFTEntrySummary::entry_number)
+        .def_readonly("file_name", &MFTEntrySummary::file_name)
+        .def_readonly("permissions_string", &MFTEntrySummary::permissions_string)
+        .def_readonly("data_size", &MFTEntrySummary::data_size)
+        .def_readonly("attributes", &MFTEntrySummary::attributes);
+
+    m.def("ntfs_get_mft_summary_paginated",
+        [](FileSystemContext& context, int start, int count) {
+            auto [raw_entries, slots_checked] = read_entries(context, start, count);
+            std::vector<MFTEntrySummary> summaries;
+
+            for(MFTEntry& entry : raw_entries) {
+                MFTEntrySummary summary;
+                summary.entry_number = entry.number;
+                summary.file_name = get_file_name(context, entry);
+
+                MFTAttr* data_attr = find_attribute(entry, ATTR_DATA, 0);
+                summary.data_size = 0;
+                if(data_attr) {
+                    summary.data_size = data_attr->header.resident_flag == ATTR_RESIDENT
+                        ? data_attr->content.resident_attr.size
+                        : data_attr->content.non_resident_attr.actual_size;
+                }
+
+                MFTAttr* stdinf_attr = find_attribute(entry, ATTR_STDINF, 0);
+                if(stdinf_attr) {
+                    StandardInfoAttr stdinf = get_stdinf_data(context, stdinf_attr, entry.number);
+                    summary.permissions_string = get_file_permissions_string(entry, stdinf);
+                } else {
+                    summary.permissions_string = "N/A";
+                }
+
+                for(MFTAttr& attr : entry.attrs) {
+                    summary.attributes.push_back({
+                        attr.header.type,
+                        attr.header.attr_id,
+                        static_cast<bool>(attr.header.resident_flag),
+                        get_attr_name(context, attr.header.type),
+                        get_attr_custom_name(context, &attr, entry.number)
+                    });
+                }
+                summaries.push_back(summary);
+            }
+
+            return py::make_tuple(summaries, slots_checked);
+        },
+        "Obtiene una lista de resúmenes de entradas MFT.",
+        py::arg("context"), py::arg("start"), py::arg("count")
+    );
+
+    m.def("ntfs_get_mft_entry_layout",
+        [](FileSystemContext& context, uint64_t entry_num) -> MFTEntryLayout {
+            MFTEntry entry = read_mft_entry(context, entry_num);
+            MFTEntryLayout layout;
+
+            layout.header = entry.header;
+            layout.free_space_size = entry.free_space;
+
+            for (MFTAttr& attr : entry.attrs) {
+                AttributeLayout attr_layout;
+                attr_layout.header = attr.header;
+                attr_layout.name = get_attr_name(context, attr.header.type);
+                attr_layout.custom_name = get_attr_custom_name(context, &attr, entry.number);
+
+                if (attr.header.type == ATTR_ATTR_LIST) {
+                    DataAttr list_data_attr = read_data_attribute(context, &attr, entry.number);
+                    std::vector<uint8_t> raw_content = read_data_portion(context, list_data_attr, 0, list_data_attr.logical_size, entry.number);
+                    std::vector<AttrListAttr> list_entries_raw = get_attribute_list_attr(raw_content);
+
+                    std::vector<AttributeListEntry> list_entries_api;
+                    for (const auto& raw_entry : list_entries_raw) {
+                        uint64_t ref = 0;
+                        memcpy(&ref, raw_entry.file_reference, 6);
+                        list_entries_api.push_back({raw_entry.type, ref, raw_entry.id, get_attr_name(context, raw_entry.type)});
+                    }
+                    attr_layout.special_data = list_entries_api;
+
+                } else if (attr.header.resident_flag != ATTR_RESIDENT) {
+                    DataAttr data_attribute_info = read_data_attribute(context, &attr, entry.number);
+                    attr_layout.special_data = data_attribute_info.runs;
+
+                } else {
+                    attr_layout.special_data = std::monostate{};
+                }
+
+                layout.attributes.push_back(attr_layout);
+            }
+            return layout;
+        },
+        "Devuelve un 'mapa' estructural detallado de una entrada MFT.",
+        py::arg("context"), py::arg("entry_num")
+    );
 
     m.def("ntfs_get_raw_attribute_bytes",
         [](FileSystemContext& context, uint64_t entry_number, uint32_t attr_type, uint64_t attr_id) {
@@ -141,33 +269,6 @@ PYBIND11_MODULE(bindings, m) {
         "Decodifica y devuelve el contenido del atributo en bytes.",
         py::arg("context"), py::arg("entry_number"), py::arg("attr_type"), py::arg("attr_id")
     );
-
-    // Helpers
-
-    m.def("ntfs_get_file_name", &get_file_name,
-            "Obtiene el nombre del archivo a partir de una MFTEntry.");
-
-    m.def("ntfs_get_permissions_string",
-        [](FileSystemContext& context, MFTEntry& entry) -> std::string {
-            std::string permissions = "";
-            MFTAttr* stdinf_attr = find_attribute(entry, ATTR_STDINF, 0);
-            if(stdinf_attr == nullptr)  {
-                permissions = "No Permissions";
-            } else {
-                StandardInfoAttr stdinf = get_stdinf_data(context, stdinf_attr, entry.number);
-                permissions = get_file_permissions_string(entry, stdinf);
-            }
-            return permissions;
-        },
-        "Obtiene el string de permisos a partir de una MFTEntry.",
-        py::arg("context"), py::arg("entry")
-    );
-
-    m.def("ntfs_get_attribute_name", &get_attr_name,
-            "Devuelve el nombre de un tipo de atributo (ej. '$DATA').");
-
-    m.def("ntfs_get_attribute_custom_name", &get_attr_custom_name,
-            "Devuelve el nombre personalizado de un atributo (ej. '$I30').");
 
     // Index
 
@@ -218,7 +319,11 @@ PYBIND11_MODULE(bindings, m) {
         .def_readonly("modified_time", &StandardInfoAttr::modified_time)
         .def_readonly("mft_modified_time", &StandardInfoAttr::mft_modified_time)
         .def_readonly("accessed_time", &StandardInfoAttr::accessed_time)
-        .def_readonly("dos_perms", &StandardInfoAttr::dos_perms);
+        .def_readonly("dos_perms", &StandardInfoAttr::dos_perms)
+        .def_readonly("max_version", &StandardInfoAttr::max_version)
+        .def_readonly("version", &StandardInfoAttr::version)
+        .def_readonly("security_id", &StandardInfoAttr::security_id)
+        .def_readonly("owner_id", &StandardInfoAttr::owner_id);
 
     py::class_<FileNameAttr>(m, "FileNameAttr")
         .def(py::init<>())

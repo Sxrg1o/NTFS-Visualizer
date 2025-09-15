@@ -2,9 +2,11 @@ import math
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
                              QTableWidget, QTableWidgetItem, QHeaderView, QPushButton,
                              QLineEdit, QStyle, QAbstractItemView)
-from PyQt6.QtCore import pyqtSignal, QSize
+from PyQt6.QtCore import QSize
 from PyQt6.QtGui import QIcon, QColor, QPainter
 from gui.widgets.common.flag_color_delegate import MultiColorFlagsDelegate
+from gui.utils.signals import app_signals
+from logic.ntfs.models import MFTEntry
 
 class MFTEntriesPanel(QWidget):
     ENTRIES_PER_PAGE = 50
@@ -18,13 +20,10 @@ class MFTEntriesPanel(QWidget):
         painter.end()
         return QIcon(pixmap)
 
-    entry_selected = pyqtSignal(dict)
-    selection_cleared = pyqtSignal()
-
     def __init__(self, logic_handler, parent=None):
         super().__init__(parent)
         self.logic = logic_handler
-        self.current_mft_data = []
+        self.current_mft_data: list[MFTEntry] = []
         self.current_page = 0
         self.total_pages = 1
         self.total_entries = 0
@@ -53,6 +52,7 @@ class MFTEntriesPanel(QWidget):
         try:
             self.total_entries = self.logic.get_mft_total_entries()
         except Exception as e:
+            print(f"Error: {e}")
             self.total_entries = 0
 
         if self.total_entries > 0:
@@ -70,9 +70,7 @@ class MFTEntriesPanel(QWidget):
 
         start_entry = page_num * self.ENTRIES_PER_PAGE
 
-        page_data = self.logic.get_mft_entry_details(start_entry, self.ENTRIES_PER_PAGE)
-        new_entries = page_data.get('entries', [])
-        slots_checked = page_data.get('slots_checked', 0)
+        new_entries, slots_checked = self.logic.get_mft_entries_paginated(start_entry, self.ENTRIES_PER_PAGE)
 
         if not new_entries and page_num > 0:
             self.page_input.setText(str(self.current_page + 1))
@@ -207,19 +205,17 @@ class MFTEntriesPanel(QWidget):
         self.mft_table.clearSelection()
         self.mft_table.setRowCount(len(self.current_mft_data))
 
-        for row, entry_data in enumerate(self.current_mft_data):
-            self.mft_table.setItem(row, 0, QTableWidgetItem(str(entry_data['entry_number'])))
-            self.mft_table.setItem(row, 1, QTableWidgetItem(entry_data['file_name']))
-
-            flags_str = entry_data.get('flags_string', 'N/A')
-            type_item = QTableWidgetItem(flags_str)
-            self.mft_table.setItem(row, 2, type_item)
+        for row, entry_dto in enumerate(self.current_mft_data):
+            self.mft_table.setItem(row, 0, QTableWidgetItem(str(entry_dto.entry_number)))
+            self.mft_table.setItem(row, 1, QTableWidgetItem(entry_dto.file_name))
+            self.mft_table.setItem(row, 2, QTableWidgetItem(entry_dto.permissions))
 
     def _on_entry_selected(self):
         selection_model = self.mft_table.selectionModel()
         if selection_model and selection_model.selectedRows():
             selected_row_index = selection_model.selectedRows()[0].row()
             if selected_row_index < len(self.current_mft_data):
-                self.entry_selected.emit(self.current_mft_data[selected_row_index])
+                selected_entry = self.current_mft_data[selected_row_index]
+                app_signals.mft_entry_selected.emit(selected_entry)
         else:
-            self.selection_cleared.emit()
+            app_signals.mft_selection_cleared.emit()

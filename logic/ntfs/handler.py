@@ -1,6 +1,10 @@
 import bindings
 import struct
-from logic.ntfs.models import BootSectorInfo, BootSectorField, DataAreaInfo, ClusterChunk, ClusterStatus
+from typing import List, Tuple, Optional
+from logic.ntfs.models import (BootSectorInfo, BootSectorField, DataAreaInfo,
+                                ClusterChunk, ClusterStatus, MFTEntry, AttributeSummary,
+                                MFTEntryLayoutDetail, DataRunDetail, AttributeListEntryDetail,
+                                AttributeLayoutDetail, AttributeDetail, DataDetail)
 
 def initialize_filesystem(file_path: str):
     try:
@@ -27,6 +31,11 @@ class NTFSHandler:
     def __init__(self, context):
         self.context = context
         self._global_info_cache = None
+        self.ATTRIBUTE_PARSERS = {
+            #0x10: self._parse_standard_info,
+            #0x30: self._parse_file_name,
+            0x80: self._parse_data,
+        }
 
     def get_boot_sector_info(self) -> BootSectorInfo | None:
         try:
@@ -124,44 +133,86 @@ class NTFSHandler:
             print(f"Error [Logic]: No se pudo leer el clúster {cluster_number}: {e}")
             return b''
 
-    def get_mft_entry_details(self, start_entry: int, count: int) -> dict:
-        """
-        Procesa las entradas de la MFT y sus atributos, devolviendo una
-        lista de diccionarios con la información detallada.
-        """
-        processed_data = {
-            'entries': [],
-            'slots_checked': 0
-        }
+    def get_mft_entries_paginated(self, start_entry: int, count: int) -> Tuple[List[MFTEntry], int]:
         try:
-            mft_entries, slots_checked = bindings.ntfs_get_mft_entries_paginated(self.context, start_entry, count)
+            summaries_cpp, slots_checked = bindings.ntfs_get_mft_summary_paginated(self.context, start_entry, count)
 
-            processed_data['slots_checked'] = slots_checked
-            for entry in mft_entries:
-                entry_dict = {
-                    'entry_number': entry.number,
-                    'file_name': bindings.ntfs_get_file_name(self.context, entry),
-                    'flags_string': bindings.ntfs_get_permissions_string(self.context, entry),
-                    'attributes': []
-                }
+            entries_dto = []
+            for summary_cpp in summaries_cpp:
+                entry_dto = MFTEntry(
+                    entry_number=summary_cpp.entry_number,
+                    file_name=summary_cpp.file_name,
+                    permissions=summary_cpp.permissions_string,
+                )
 
-                for attr in entry.attrs:
-                    is_non_resident = attr.header.resident_flag != 0
-                    attr_dict = {
-                        'type_name': bindings.ntfs_get_attribute_name(self.context, attr.header.type),
-                        'type_code': attr.header.type,
-                        'attr_id': attr.header.attr_id,
-                        'is_non_resident': is_non_resident
-                    }
+                for attr_summary_cpp in summary_cpp.attributes:
+                    entry_dto.attributes.append(AttributeSummary(
+                        type_code=attr_summary_cpp.type_code,
+                        attr_id=attr_summary_cpp.attr_id,
+                        is_non_resident=attr_summary_cpp.is_non_resident,
+                        type_name=attr_summary_cpp.type_name,
+                        custom_name=attr_summary_cpp.custom_name
+                    ))
+                entries_dto.append(entry_dto)
 
-                    entry_dict['attributes'].append(attr_dict)
-
-                processed_data['entries'].append(entry_dict)
-
+            return entries_dto, slots_checked
         except Exception as e:
-            print(f"Error [Logic]: No se pudieron procesar las entradas de la MFT: {e}")
+            print(f"Error [Logic]: No se pudo obtener el resumen de entradas MFT: {e}")
+            return [], 0
 
-        return processed_data
+    def get_parsed_attribute_detail(self, entry_number: int, attr_summary: AttributeSummary) -> Optional[AttributeDetail]:
+        parser_method = self.ATTRIBUTE_PARSERS.get(attr_summary.type_code)
+
+        try:
+            if parser_method:
+                return parser_method(entry_number, attr_summary)
+            else:
+                print(f"Warning: No specific parser for attribute type {attr_summary.type_name}. Falling back to raw bytes.")
+                return self._parse_raw_bytes(entry_number, attr_summary)
+        except Exception as e:
+            print(f"Error [Logic]: No se pudo parsear el atributo {attr_summary.type_name}: {e}")
+            return None
+
+    def get_mft_entry_layout(self, entry_number: int) -> Optional[MFTEntryLayoutDetail]:
+        try:
+            layout_cpp = bindings.ntfs_get_mft_entry_layout(self.context, entry_number)
+
+            attributes_dto = []
+            for attr_layout_cpp in layout_cpp.attributes:
+                special_data_dto = None
+
+                if attr_layout_cpp.has_data_runs():
+                    runs_cpp = attr_layout_cpp.get_data_runs()
+                    special_data_dto = [
+                        DataRunDetail(
+                            cluster_offset=run.cluster_offset,
+                            cluster_count=run.cluster_count,
+                            is_sparse=run.is_sparse
+                        ) for run in runs_cpp
+                    ]
+                elif attr_layout_cpp.has_attribute_list():
+                    list_cpp = attr_layout_cpp.get_attribute_list()
+                    special_data_dto = [
+                        AttributeListEntryDetail(
+                            type_name=entry.name,
+                            mft_reference=entry.mft_reference,
+                            id=entry.id
+                        ) for entry in list_cpp
+                    ]
+
+                attributes_dto.append(AttributeLayoutDetail(
+                    header=attr_layout_cpp.header,
+                    special_data=special_data_dto
+                ))
+
+            return MFTEntryLayoutDetail(
+                header=layout_cpp.header,
+                attributes=attributes_dto,
+                free_space_size=layout_cpp.free_space_size
+            )
+        except Exception as e:
+            print(f"Error [Logic]: No se pudo obtener el layout de la entrada MFT: {e}")
+            return None
 
     def get_raw_attribute_bytes(self, entry_number, attr_type, attr_id):
         try:
@@ -169,3 +220,10 @@ class NTFSHandler:
         except Exception as e:
             print(f"Error [Logic]: No se pudo obtener los bytes del atributo: {e}")
             return None
+
+    def _parse_data(self, entry_number: int, attr_summary: AttributeSummary) -> DataDetail:
+        raw_bytes = bindings.ntfs_get_raw_attribute_bytes(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
+        return DataDetail(raw_bytes=raw_bytes if raw_bytes else b'')
+
+    def _parse_raw_bytes(self, entry_number: int, attr_summary: AttributeSummary) -> DataDetail:
+        return self._parse_data(entry_number, attr_summary)

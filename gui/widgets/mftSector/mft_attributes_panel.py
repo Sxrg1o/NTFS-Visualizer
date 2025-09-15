@@ -1,21 +1,19 @@
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QFrame, QLabel, QPushButton
-from PyQt6.QtCore import pyqtSignal, Qt
+from PyQt6.QtCore import Qt
+
+from gui.utils.signals import app_signals
+from logic.ntfs.models import MFTEntry, AttributeSummary, DataDetail
 
 class MFTAttributesPanel(QWidget):
-
-    view_entry_structure_requested = pyqtSignal(dict)
-
-    view_index_tree_requested = pyqtSignal(dict)
-
-    view_attribute_detail_requested = pyqtSignal(dict, dict)
-
-    view_data_hex_requested = pyqtSignal(dict, dict)
 
     def __init__(self, logic_handler, parent=None):
         super().__init__(parent)
         self.logic = logic_handler
-        self.current_entry_data = None
+        self.current_entry_data: MFTEntry | None = None
         self.setupUi()
+
+        app_signals.mft_entry_selected.connect(self.display_for_entry)
+        app_signals.mft_selection_cleared.connect(self.clear_details)
 
     def setupUi(self):
         self.setObjectName("detailsPanel")
@@ -56,29 +54,26 @@ class MFTAttributesPanel(QWidget):
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         return button
 
-    def display_for_entry(self, entry_data: dict):
+    def display_for_entry(self, entry_data: MFTEntry):
         self.current_entry_data = entry_data
         self._clear_attribute_buttons()
-
-        self.details_title.setText(f"Entry {entry_data['entry_number']}: {entry_data['file_name']}")
+        self.details_title.setText(f"Entry {entry_data.entry_number}: {entry_data.file_name}")
 
         has_index_attribute = False
-        for attr in entry_data['attributes']:
-            attr_type_upper = attr['type_name'].upper()
-
-            if attr_type_upper in ("INDEX_ROOT", "INDEX_ALLOCATION"):
+        for attr_summary in entry_data.attributes:
+            if "INDEX" in attr_summary.type_name.upper():
                 has_index_attribute = True
                 continue
 
-            attr_text = f"{attr['type_name']}"
-            if attr['is_non_resident']:
+            attr_text = f"{attr_summary.type_name}"
+            if attr_summary.custom_name:
+                attr_text += f" ({attr_summary.custom_name})"
+            if attr_summary.is_non_resident:
                 attr_text += " (Non-resident)"
 
             attr_button = self._create_action_button(f"{attr_text} →")
-            attr_button.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-
             attr_button.clicked.connect(
-                lambda checked=False, current_attr=attr: self._on_attribute_button_clicked(current_attr)
+                lambda checked=False, current_attr=attr_summary: self._on_attribute_button_clicked(current_attr)
             )
             self.attributes_layout.addWidget(attr_button)
 
@@ -100,20 +95,34 @@ class MFTAttributesPanel(QWidget):
             if widget:
                 widget.deleteLater()
 
-    def _on_attribute_button_clicked(self, attr_data: dict):
+    def _on_attribute_button_clicked(self, attr_summary: AttributeSummary):
         if self.current_entry_data is None:
             return
 
-        attr_type = attr_data.get('type_name', '').upper()
-        if attr_type == "DATA":
-            self.view_data_hex_requested.emit(self.current_entry_data, attr_data)
+        attribute_detail = self.logic.get_parsed_attribute_detail(
+            self.current_entry_data.entry_number,
+            attr_summary
+        )
+
+        if attribute_detail is None:
+            print(f"Error: No se pudieron cargar los detalles para {attr_summary.type_name}")
+            return
+
+        if isinstance(attribute_detail, DataDetail):
+            app_signals.view_mft_data_hex_requested.emit(self.current_entry_data, attribute_detail)
         else:
-            self.view_attribute_detail_requested.emit(self.current_entry_data, attr_data)
+            app_signals.view_mft_attribute_detail_requested.emit(self.current_entry_data, attribute_detail)
 
     def _on_view_entry_structure_clicked(self):
-        if self.current_entry_data:
-            self.view_entry_structure_requested.emit(self.current_entry_data)
+        if self.current_entry_data is None: return
+
+        layout_dto = self.logic.get_mft_entry_layout(self.current_entry_data.entry_number)
+
+        if layout_dto:
+            app_signals.view_entry_structure_requested.emit(self.current_entry_data, layout_dto)
 
     def _on_view_index_tree_clicked(self):
+        if self.current_entry_data is None: return
+
         if self.current_entry_data:
-            self.view_index_tree_requested.emit(self.current_entry_data)
+            app_signals.view_index_tree_requested.emit(self.current_entry_data)
