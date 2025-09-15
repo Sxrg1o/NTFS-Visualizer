@@ -1,5 +1,7 @@
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QFrame, QLabel, QFormLayout
 from PyQt6.QtCore import Qt
+from gui.utils.format import format_bytes
+from logic.ntfs.models import DataAreaInfo, ClusterChunk
 
 class StatisticsPanel(QWidget):
     def __init__(self, parent=None):
@@ -57,14 +59,24 @@ class StatisticsPanel(QWidget):
         main_layout.addWidget(info_frame)
         main_layout.addStretch()
 
-    def update_total_stats(self, stats: dict):
-        self.labels['total_clusters'].setText(stats.get("total_clusters", "N/A"))
-        self.labels['cluster_size'].setText(stats.get("cluster_size", "N/A"))
-        self.labels['total_size'].setText(stats.get("total_size", "N/A"))
+    def update_stats(self, global_info: DataAreaInfo, page_chunk: ClusterChunk | None = None):
 
-    def update_page_stats(self, stats: dict):
-        self.labels['used_clusters'].setText(stats.get("used_clusters", "N/A"))
-        self.labels['free_clusters'].setText(stats.get("free_clusters", "N/A"))
-        self.labels['bad_clusters'].setText(stats.get("bad_clusters", "N/A"))
-        self.labels['used_space'].setText(stats.get("used_space", "N/A"))
-        self.labels['free_space'].setText(stats.get("free_space", "N/A"))
+        self.labels['total_clusters'].setText(f"{global_info.total_clusters:,}")
+        self.labels['cluster_size'].setText(format_bytes(global_info.cluster_size_bytes))
+        self.labels['total_size'].setText(format_bytes(global_info.total_size_bytes))
+
+        if page_chunk:
+            used_space = page_chunk.used_clusters * global_info.cluster_size_bytes
+            free_space = page_chunk.free_clusters * global_info.cluster_size_bytes
+
+            self.labels['used_clusters'].setText(f"{page_chunk.used_clusters:,}")
+            self.labels['free_clusters'].setText(f"{page_chunk.free_clusters:,}")
+            self.labels['bad_clusters'].setText(f"{page_chunk.bad_clusters:,}")
+            self.labels['used_space'].setText(format_bytes(used_space))
+            self.labels['free_space'].setText(format_bytes(free_space))
+        else:
+            self.labels['used_clusters'].setText("N/A")
+            self.labels['free_clusters'].setText("N/A")
+            self.labels['bad_clusters'].setText("N/A")
+            self.labels['used_space'].setText("N/A")
+            self.labels['free_space'].setText("N/A")

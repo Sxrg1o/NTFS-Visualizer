@@ -1,22 +1,23 @@
 from PyQt6.QtWidgets import (QWidget, QHBoxLayout, QScrollArea, QVBoxLayout,
                              QPushButton, QLabel, QLineEdit, QFrame, QStyle)
 from PyQt6.QtGui import QColor, QPainter, QIcon
+from PyQt6.QtCore import Qt, QSize
+import math
+
 from .cluster_map import ClusterMapView
 from .stats_panel import StatisticsPanel
 from .cluster_detail import ClusterDetailDialog
-import math
 from .cluster_map import ClusterStatusType
-from PyQt6.QtCore import Qt, QSize
+from logic.ntfs.models import DataAreaInfo
 
 class DataAreaTab(QWidget):
 
     def __init__(self, logic_handler):
         super().__init__()
         self.logic = logic_handler
-        self.total_clusters = 0
-        self.total_pages = 0
+        self.data_area_info: DataAreaInfo | None = None
         self.current_page = 0
-        self.clusters_per_page = 0
+        self.total_pages = 0
         self.icons = {}
         self.setupUi()
 
@@ -107,39 +108,37 @@ class DataAreaTab(QWidget):
         return container
 
     def load_initial_data(self):
-        pagination_info = self.logic.get_pagination_info()
-        if not pagination_info:
+        self.data_area_info = self.logic.get_data_area_info()
+        if not self.data_area_info:
             self.page_label.setText("/ Error")
             return
 
-        self.total_clusters = pagination_info['total_clusters']
-        self.clusters_per_page = pagination_info['clusters_per_page']
-        self.cluster_size = pagination_info['cluster_size']
-        self.total_size = pagination_info['total_size']
-        self.cluster_size_bytes = pagination_info['cluster_size_bytes']
-
-        if self.total_clusters > 0 and self.clusters_per_page > 0:
-            self.total_pages = math.ceil(self.total_clusters / self.clusters_per_page)
+        if self.data_area_info.total_clusters > 0 and self.data_area_info.clusters_per_page > 0:
+            self.total_pages = math.ceil(self.data_area_info.total_clusters / self.data_area_info.clusters_per_page)
         else:
             self.total_pages = 1
 
         self.page_label.setText(f"/ {self.total_pages:,}")
-
-        self.stats_panel.update_total_stats({
-            "total_clusters": f"{self.total_clusters:,}",
-            "cluster_size": pagination_info.get("cluster_size", "N/A"),
-            "total_size": pagination_info.get("total_size", "N/A")
-        })
+        self.stats_panel.update_stats(self.data_area_info)
 
         self.go_to_page(0)
 
     def go_to_page(self, page_num: int):
-        if not (0 <= page_num < self.total_pages):
+        if not (0 <= page_num < self.total_pages) or not self.data_area_info:
             return
 
         self.current_page = page_num
         self.page_input.setText(str(page_num + 1))
 
+        self._update_pagination_buttons(page_num)
+
+        chunk_data = self.logic.get_cluster_chunk(page_num)
+
+        if chunk_data:
+            self.stats_panel.update_stats(self.data_area_info, chunk_data)
+            self.cluster_map_view.display_chunk(chunk_data.start_cluster_index, chunk_data.statuses)
+
+    def _update_pagination_buttons(self, page_num: int):
         is_not_first_page = page_num > 0
         self.first_page_btn.setEnabled(is_not_first_page)
         self.first_page_btn.setIcon(self.icons['first_active'] if is_not_first_page else self.icons['first_disabled'])
@@ -153,13 +152,6 @@ class DataAreaTab(QWidget):
 
         self.last_page_btn.setEnabled(is_not_last_page)
         self.last_page_btn.setIcon(self.icons['last_active'] if is_not_last_page else self.icons['last_disabled'])
-
-        page_data = self.logic.get_data_for_chunk(page_num, self.cluster_size_bytes)
-
-        self.stats_panel.update_page_stats(page_data["stats"])
-
-        start_cluster = self.current_page * self.clusters_per_page
-        self.cluster_map_view.display_chunk(start_cluster, page_data["statuses"])
 
     def go_to_page_from_input(self):
         try:

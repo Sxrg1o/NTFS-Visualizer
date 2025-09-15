@@ -1,7 +1,6 @@
 import bindings
 import struct
-import math
-from logic.ntfs.models import BootSectorInfo, BootSectorField
+from logic.ntfs.models import BootSectorInfo, BootSectorField, DataAreaInfo, ClusterChunk, ClusterStatus
 
 def initialize_filesystem(file_path: str):
     try:
@@ -30,9 +29,6 @@ class NTFSHandler:
         self._global_info_cache = None
 
     def get_boot_sector_info(self) -> BootSectorInfo | None:
-        """
-        Devuelve un objeto de dominio con toda la información del Boot Sector.
-        """
         try:
             boot_sector_raw = bindings.ntfs_get_boot_sector(self.context)
             raw_bytes = bindings.ntfs_get_boot_sector_raw_bytes(self.context)
@@ -79,108 +75,54 @@ class NTFSHandler:
             print(f"Error [Logic]: No se pudo procesar el boot sector: {e}")
             return None
 
-    def get_pagination_info(self) -> dict:
-        """
-        Obtiene información global y de paginación.
-        Calcula el tamaño de página dinámicamente.
-        """
-        if self._global_info_cache:
-            return self._global_info_cache
-
+    def get_data_area_info(self) -> DataAreaInfo | None:
         try:
             boot_sector = bindings.ntfs_get_boot_sector(self.context)
-
             total_clusters = boot_sector.sectors_x_volume // boot_sector.sectors_x_cluster
+            cluster_size_bytes = boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster
 
-            clusters_per_page = (boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster) // 4
-
-            cluster_size = boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster
-
-            total_size = total_clusters * cluster_size
-
-            self._global_info_cache = {
-                'total_clusters': total_clusters,
-                'clusters_per_page': clusters_per_page,
-                'cluster_size': self._format_bytes(cluster_size),
-                'total_size': self._format_bytes(total_size),
-                'cluster_size_bytes': cluster_size
-            }
-            return self._global_info_cache
+            return DataAreaInfo(
+                total_clusters=total_clusters,
+                cluster_size_bytes=cluster_size_bytes,
+                total_size_bytes=total_clusters * cluster_size_bytes,
+                clusters_per_page=(boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster) // 4
+            )
         except Exception as e:
-            print(f"Error [Logic]: No se pudo obtener la información de paginación: {e}")
-            return {}
+            print(f"Error [Logic]: No se pudo obtener la información del área de datos: {e}")
+            return None
 
-    def get_data_for_chunk(self, chunk_index: int, cluster_size_bytes: int) -> dict:
-        """
-        Obtiene los datos y las estadísticas para un ÚNICO chunk/página.
-        """
-        try:
-            statuses = self.get_cluster_statuses(chunk_index)
-
-            counts = {'used': 0, 'free': 0, 'bad': 0}
-            for status in statuses:
-                if status == bindings.ClusterStatusType.USED:
-                    counts['used'] += 1
-                elif status == bindings.ClusterStatusType.FREE:
-                    counts['free'] += 1
-                elif status == bindings.ClusterStatusType.BAD:
-                    counts['bad'] += 1
-
-            if self._global_info_cache:
-                used_space_bytes = counts['used'] * cluster_size_bytes
-                free_space_bytes = counts['free'] * cluster_size_bytes
-
-            stats_por_pagina = {
-                "used_clusters": f"{counts['used']:,}",
-                "free_clusters": f"{counts['free']:,}",
-                "bad_clusters": f"{counts['bad']:,}",
-                "used_space": self._format_bytes(used_space_bytes),
-                "free_space": self._format_bytes(free_space_bytes)
-            }
-
-            return {
-                "stats": stats_por_pagina,
-                "statuses": statuses
-            }
-        except Exception as e:
-            print(f"Error [Logic]: No se pudieron obtener datos para el chunk {chunk_index}: {e}")
-            return {"stats": {}, "statuses": []}
-
-    def get_cluster_statuses(self, chunk_index: int) -> list:
-        """
-        Este método se mantiene como un wrapper simple y rápido.
-        """
+    def get_cluster_chunk(self, chunk_index: int) -> ClusterChunk | None:
         try:
             status_obj = bindings.ntfs_get_cluster_status_chunk(self.context, chunk_index)
-            return status_obj.clusters
+            statuses = [ClusterStatus(s) for s in status_obj.clusters]
+
+            counts = {ClusterStatus.USED: 0, ClusterStatus.FREE: 0, ClusterStatus.BAD: 0}
+            for status in statuses:
+                if status in counts:
+                    counts[status] += 1
+
+            info = self.get_data_area_info()
+            if not info: return None
+
+            start_index = chunk_index * info.clusters_per_page
+
+            return ClusterChunk(
+                start_cluster_index=start_index,
+                statuses=statuses,
+                used_clusters=counts[ClusterStatus.USED],
+                free_clusters=counts[ClusterStatus.FREE],
+                bad_clusters=counts[ClusterStatus.BAD]
+            )
         except Exception as e:
-            print(f"Error [Logic]: No se pudo obtener el estado para el chunk {chunk_index}: {e}")
-            return []
+            print(f"Error [Logic]: No se pudo obtener el chunk de clusters {chunk_index}: {e}")
+            return None
 
     def get_raw_cluster_bytes(self, cluster_number: int) -> bytes:
-        """
-        Obtiene los bytes crudos de un único clúster.
-        La GUI llamará a esto cuando el usuario haga clic en un clúster específico
-        para mostrar su contenido en el HexView.
-        """
         try:
             return bindings.ntfs_get_cluster_raw_bytes(self.context, cluster_number)
         except Exception as e:
             print(f"Error [Logic]: No se pudo leer el clúster {cluster_number}: {e}")
             return b''
-
-    def _format_bytes(self, size_bytes: int) -> str:
-        """
-        Helper para formatear un tamaño en bytes a KB, MB, GB, etc.
-        Esta es una tarea típica de la capa de Lógica: preparar datos para presentación.
-        """
-        if size_bytes == 0:
-            return "0 B"
-        size_name = ("B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB")
-        i = int(math.floor(math.log(size_bytes, 1024)))
-        p = math.pow(1024, i)
-        s = round(size_bytes / p, 2)
-        return f"{s} {size_name[i]}"
 
     def get_mft_entry_details(self, start_entry: int, count: int) -> dict:
         """
