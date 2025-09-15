@@ -72,7 +72,7 @@ Before you begin, ensure you have the following installed on your system:
 
 1.  **Clone the repository:**
     ```bash
-    git clone [https://github.com/Sxrg1o/NTFS-Visualizer.git](https://github.com/Sxrg1o/NTFS-Visualizer.git)
+    git clone https://github.com/Sxrg1o/NTFS-Visualizer.git
     cd NTFS-Visualizer
     ```
 
