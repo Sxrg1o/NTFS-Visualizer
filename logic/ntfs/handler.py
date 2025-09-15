@@ -1,6 +1,7 @@
 import bindings
 import struct
 import math
+from logic.ntfs.models import BootSectorInfo, BootSectorField
 
 def initialize_filesystem(file_path: str):
     try:
@@ -28,21 +29,21 @@ class NTFSHandler:
         self.context = context
         self._global_info_cache = None
 
-    def get_structured_boot_sector_data(self):
+    def get_boot_sector_info(self) -> BootSectorInfo | None:
         """
-        Devuelve una lista de diccionarios, donde cada uno describe un campo
-        del Boot Sector. Esta es la única fuente de verdad para la GUI.
+        Devuelve un objeto de dominio con toda la información del Boot Sector.
         """
         try:
-            boot_sector = bindings.ntfs_get_boot_sector(self.context)
+            boot_sector_raw = bindings.ntfs_get_boot_sector(self.context)
+            raw_bytes = bindings.ntfs_get_boot_sector_raw_bytes(self.context)
 
-            oem_id_bytes = struct.pack('<Q', boot_sector.oem_name)
+            oem_id_bytes = struct.pack('<Q', boot_sector_raw.oem_name)
             oem_id_str = oem_id_bytes.decode('ascii', errors='ignore').strip()
 
-            serial_str = f"{boot_sector.serial_number:016X}"
+            serial_str = f"{boot_sector_raw.serial_number:016X}"
             serial_str_formatted = ' '.join(serial_str[i:i+2] for i in range(0, len(serial_str), 2))
 
-            raw_entry_size = boot_sector.entry_size
+            raw_entry_size = boot_sector_raw.entry_size
 
             if raw_entry_size > 127:
                 signed_entry_size = raw_entry_size - 256
@@ -52,79 +53,31 @@ class NTFSHandler:
             if signed_entry_size < 0:
                 real_entry_size = 1 << -signed_entry_size
             else:
-                bytes_per_cluster = boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster
+                bytes_per_cluster = boot_sector_raw.bytes_x_sector * boot_sector_raw.sectors_x_cluster
                 real_entry_size = signed_entry_size * bytes_per_cluster
 
             mft_entry_size_str = f"{real_entry_size} bytes"
 
-            index_size_str = f"{boot_sector.index_size} clusters ({boot_sector.index_size * boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster} bytes)"
+            index_size_str = f"{boot_sector_raw.index_size} clusters ({boot_sector_raw.index_size * boot_sector_raw.bytes_x_sector * boot_sector_raw.sectors_x_cluster} bytes)"
 
-            structure_definition = [
-                {
-                    "description": "Jump Instruction",
-                    "value": ' '.join(f'{b:02X}' for b in boot_sector.jump_instruction),
-                    "offset": 0, "size": 3
-                },
-                {
-                    "description": "OEM ID",
-                    "value": oem_id_str,
-                    "offset": 3, "size": 8
-                },
-                {
-                    "description": "Bytes Per Sector",
-                    "value": str(boot_sector.bytes_x_sector),
-                    "offset": 11, "size": 2
-                },
-                {
-                    "description": "Sectors Per Cluster",
-                    "value": str(boot_sector.sectors_x_cluster),
-                    "offset": 13, "size": 1
-                },
-                {
-                    "description": "Total Sectors",
-                    "value": str(boot_sector.sectors_x_volume),
-                    "offset": 40, "size": 8
-                },
-                {
-                    "description": "MFT Cluster Number",
-                    "value": str(boot_sector.cluster_MFT_start),
-                    "offset": 48, "size": 8
-                },
-                {
-                    "description": "MFT Mirror Cluster Number",
-                    "value": str(boot_sector.cluster_MFTMirr_start),
-                    "offset": 56, "size": 8
-                },
-                {
-                    "description": "Size of MFT Entry",
-                    "value": f"{mft_entry_size_str}",
-                    "offset": 64, "size": 1
-                },
-                {
-                    "description": "Size of Index Record",
-                    "value": f"{index_size_str}",
-                    "offset": 68, "size": 1
-                },
-                {
-                    "description": "Serial Number",
-                    "value": serial_str_formatted,
-                    "offset": 72, "size": 8
-                },
+            fields = [
+                BootSectorField("Jump Instruction", ' '.join(f'{b:02X}' for b in boot_sector_raw.jump_instruction), 0, 3),
+                BootSectorField("OEM ID", oem_id_str, 3, 8),
+                BootSectorField("Bytes Per Sector", str(boot_sector_raw.bytes_x_sector), 11, 2),
+                BootSectorField("Sectors Per Cluster", str(boot_sector_raw.sectors_x_cluster), 13, 1),
+                BootSectorField("Total Sectors", str(boot_sector_raw.sectors_x_volume), 40, 8),
+                BootSectorField("MFT Cluster Number", str(boot_sector_raw.cluster_MFT_start), 48, 8),
+                BootSectorField("MFT Mirror Cluster Number", str(boot_sector_raw.cluster_MFTMirr_start), 56, 8),
+                BootSectorField("Size of MFT Entry", f"{mft_entry_size_str}", 64, 1),
+                BootSectorField("Size of Index Record", f"{index_size_str}", 68, 1),
+                BootSectorField("Serial Number", serial_str_formatted, 72, 8)
             ]
 
-            return structure_definition
+            return BootSectorInfo(fields=fields, raw_bytes=raw_bytes)
 
         except Exception as e:
             print(f"Error [Logic]: No se pudo procesar el boot sector: {e}")
-            return []
-
-    def get_raw_boot_sector_bytes(self) -> bytes:
-        try:
-            raw_bytes = bindings.ntfs_get_boot_sector_raw_bytes(self.context)
-            return raw_bytes
-        except Exception as e:
-            print(f"Error [Logic]: No se pudo obtener los bytes del boot sector: {e}")
-            return b''
+            return None
 
     def get_pagination_info(self) -> dict:
         """
@@ -256,19 +209,8 @@ class NTFSHandler:
                         'type_name': bindings.ntfs_get_attribute_name(self.context, attr.header.type),
                         'type_code': attr.header.type,
                         'attr_id': attr.header.attr_id,
-                        'is_non_resident': is_non_resident,
-                        'data_runs': []
+                        'is_non_resident': is_non_resident
                     }
-
-                    if is_non_resident:
-                        data_runs = bindings.ntfs_get_attribute_data_runs(self.context, entry, attr)
-                        for run in data_runs:
-                            run_dict = {
-                                'start_cluster': run.cluster_offset,
-                                'cluster_count': run.cluster_count,
-                                'is_sparse': run.is_sparse
-                            }
-                            attr_dict['data_runs'].append(run_dict)
 
                     entry_dict['attributes'].append(attr_dict)
 
@@ -281,24 +223,7 @@ class NTFSHandler:
 
     def get_raw_attribute_bytes(self, entry_number, attr_type, attr_id):
         try:
-            mft_entry_obj = bindings.ntfs_get_mft_entry(self.context, entry_number)
-
-            if not mft_entry_obj or mft_entry_obj.number != entry_number:
-                print(f"Error [Logic]: No se pudo encontrar la entrada MFT {entry_number}.")
-                return None
-
-            target_attr_obj = None
-            for attr in mft_entry_obj.attrs:
-                if attr.header.type == attr_type and attr.header.attr_id == attr_id:
-                    target_attr_obj = attr
-                    break
-
-            if not target_attr_obj:
-                print(f"Error [Logic]: No se encontró el atributo con tipo {attr_type} e ID {attr_id}.")
-                return None
-
-            return bindings.ntfs_get_raw_attribute_bytes(self.context, mft_entry_obj, target_attr_obj)
-
+            return bindings.ntfs_get_raw_attribute_bytes(self.context, entry_number, attr_type, attr_id)
         except Exception as e:
             print(f"Error [Logic]: No se pudo obtener los bytes del atributo: {e}")
             return None

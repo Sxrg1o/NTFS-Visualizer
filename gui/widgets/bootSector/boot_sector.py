@@ -5,12 +5,13 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout,
 from PyQt6.QtGui import QFont, QFontMetrics
 
 from gui.widgets.common.hex_view import HexView
+from logic.ntfs.models import BootSectorInfo
 
 class BootSectorTab(QWidget):
     def __init__(self, logic_handler):
         super().__init__()
         self.logic = logic_handler
-        self.structured_data = []
+        self.boot_sector_info: BootSectorInfo | None = None
         self.setupUi()
         self.load_initial_data()
 
@@ -99,44 +100,40 @@ class BootSectorTab(QWidget):
 
     def load_initial_data(self):
         try:
-            self.structured_data = self.logic.get_structured_boot_sector_data()
-            if not self.structured_data:
-                print("No se recibieron datos estructurados del Boot Sector.")
+            self.boot_sector_info = self.logic.get_boot_sector_info()
+
+            if not self.boot_sector_info:
+                print("No se recibieron datos del Boot Sector.")
                 return
 
-            raw_bytes = self.logic.get_raw_boot_sector_bytes()
-
-            self.structured_table.setRowCount(len(self.structured_data))
-            for row, field_data in enumerate(self.structured_data):
-                self.structured_table.setItem(row, 0, QTableWidgetItem(field_data["description"]))
-                self.structured_table.setItem(row, 1, QTableWidgetItem(str(field_data["value"])))
-
-                offset = field_data["offset"]
-                size = field_data["size"]
-                range_str = f"{offset}" if size == 1 else f"{offset}-{offset + size - 1}"
-                self.structured_table.setItem(row, 2, QTableWidgetItem(range_str))
-
-            color_map = {}
-            available_colors = [key for key in HexView.COLOR_PALETTE if key.startswith('color_')]
-            num_colors = len(available_colors)
-
-            if num_colors == 0:
-                self.hex_view.set_data(raw_bytes, {})
-                return
-
-            for i, field_data in enumerate(self.structured_data):
-                color_key_to_assign = available_colors[i % num_colors]
-
-                offset = field_data["offset"]
-                size = field_data["size"]
-
-                for byte_pos in range(offset, offset + size):
-                    color_map[byte_pos] = color_key_to_assign
-
-            self.hex_view.set_data(raw_bytes, color_map)
+            self._update_views()
 
         except Exception as e:
             print(f"Error en la capa de GUI al cargar datos del Boot Sector: {e}")
+
+    def _update_views(self):
+        if not self.boot_sector_info:
+            return
+
+        self.structured_table.setRowCount(len(self.boot_sector_info.fields))
+        for row, field in enumerate(self.boot_sector_info.fields):
+            self.structured_table.setItem(row, 0, QTableWidgetItem(field.description))
+            self.structured_table.setItem(row, 1, QTableWidgetItem(str(field.value)))
+
+            range_str = f"{field.offset}" if field.size == 1 else f"{field.offset}-{field.offset + field.size - 1}"
+            self.structured_table.setItem(row, 2, QTableWidgetItem(range_str))
+
+        color_map = {}
+        available_colors = [key for key in HexView.COLOR_PALETTE if key.startswith('color_')]
+        num_colors = len(available_colors)
+
+        if num_colors > 0:
+            for i, field in enumerate(self.boot_sector_info.fields):
+                color_key = available_colors[i % num_colors]
+                for byte_pos in range(field.offset, field.offset + field.size):
+                    color_map[byte_pos] = color_key
+
+        self.hex_view.set_data(self.boot_sector_info.raw_bytes, color_map)
 
     def on_selection_changed(self):
         selected_items = self.structured_table.selectedItems()
@@ -148,6 +145,6 @@ class BootSectorTab(QWidget):
 
         selected_row = self.structured_table.row(selected_items[0])
 
-        field_data = self.structured_data[selected_row]
-
-        self.hex_view.highlight_range(field_data["offset"], field_data["size"])
+        if self.boot_sector_info:
+            field_data = self.boot_sector_info.fields[selected_row]
+            self.hex_view.highlight_range(field_data.offset, field_data.size)

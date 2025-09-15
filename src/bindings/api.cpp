@@ -130,24 +130,16 @@ PYBIND11_MODULE(bindings, m) {
     m.def("ntfs_get_mft_entry", &read_mft_entry,
           "Devuelve una entrada MFT específica.");
 
-    m.def("ntfs_get_attribute_data_runs",
-        [](FileSystemContext& context, const MFTEntry& entry, MFTAttr& attr) -> std::vector<DataRun> {
-            if (attr.header.resident_flag == ATTR_RESIDENT) return {};
-            DataAttr data_attribute_info = read_data_attribute(context, &attr, entry.number);
-            return data_attribute_info.runs;
-        },
-        "Decodifica y devuelve la lista de DataRuns para un atributo no residente.",
-        py::arg("context"), py::arg("entry"), py::arg("attr")
-    );
-
     m.def("ntfs_get_raw_attribute_bytes",
-        [](FileSystemContext& context, const MFTEntry& entry, MFTAttr& attr) {
-            DataAttr data_attribute_info = read_data_attribute(context, &attr, entry.number);
+        [](FileSystemContext& context, uint64_t entry_number, uint32_t attr_type, uint64_t attr_id) {
+            MFTEntry entry = read_mft_entry(context, entry_number);
+            MFTAttr* attr = find_attribute(entry, attr_type, attr_id);
+            DataAttr data_attribute_info = read_data_attribute(context, attr, entry.number);
             std::vector<uint8_t> data = read_data_portion(context, data_attribute_info, 0, data_attribute_info.logical_size, entry.number);
             return py::bytes(reinterpret_cast<const char*>(data.data()),data.size());
         },
         "Decodifica y devuelve el contenido del atributo en bytes.",
-        py::arg("context"), py::arg("entry"), py::arg("attr")
+        py::arg("context"), py::arg("entry_number"), py::arg("attr_type"), py::arg("attr_id")
     );
 
     // Helpers
