@@ -119,12 +119,6 @@ PYBIND11_MODULE(bindings, m) {
         .def_readonly("attrs", &MFTEntry::attrs)
         .def_readonly("free_space", &MFTEntry::free_space);
 
-    struct MFTEntryLayout {
-        MFTEntryHeader header;
-        std::vector<AttributeLayout> attributes;
-        uint64_t free_space_size;
-    };
-
     py::class_<DataRun>(m, "DataRun")
         .def(py::init<>())
         .def_readonly("cluster_offset", &DataRun::cluster_offset, "El LCN absoluto de inicio del run.")

@@ -1,6 +1,7 @@
 #include <vector>
 #include <cstdint>
 #include <algorithm>
+#include <iconv.h>
 
 #include "../../../include/fs_analyzer/ntfs/attrProc.h"
 #include "../../../include/fs_analyzer/utils/StructReader.h"
@@ -177,40 +178,34 @@ std::vector<uint8_t> read_data_portion(FileSystemContext& context, const DataAtt
 }
 
 // Getting the name of a file from an MFT entry using $FILE_NAME attribute
-std::string get_file_name(FileSystemContext& context, MFTEntry entry) {
+std::string get_file_name(FileSystemContext& context, MFTEntry& entry) {
     MFTAttr* filename_attr = find_attribute(entry, ATTR_FILENAME, 0);
-    auto &image_meta = std::get<NTFSImage>(context.metadata);
     if (!filename_attr) {
         return "";
     }
 
-    uint64_t name_offset = 0;
-
     if (filename_attr->header.resident_flag == ATTR_RESIDENT) {
-        name_offset = filename_attr->offset + filename_attr->content.resident_attr.offset;
+        auto& image_meta = std::get<NTFSImage>(context.metadata);
+        uint64_t name_offset = filename_attr->offset + filename_attr->content.resident_attr.offset;
+
+        uint64_t absolute_offset = image_meta.boot_sector_info.cluster_MFT_start * image_meta.boot_sector_info.bytes_x_sector *
+                                    image_meta.boot_sector_info.sectors_x_cluster + entry.number * image_meta.entry_size + name_offset;
+
+        context.reader->seek(absolute_offset, false);
+
         FileNameAttr file_name_struct;
-
-        context.reader->seek(image_meta.boot_sector_info.cluster_MFT_start * image_meta.boot_sector_info.bytes_x_sector *
-                            image_meta.boot_sector_info.sectors_x_cluster + entry.number * image_meta.entry_size + name_offset, false);
-
         if (!StructReader::read(file_name_struct, context.reader.get())) {
-            return "";
+            return "[Error al leer struct FileName]";
         }
 
-        std::vector<uint16_t> name_buffer(file_name_struct.name_length);
-        context.reader->read(reinterpret_cast<uint8_t*>(name_buffer.data()),
-                          file_name_struct.name_length * sizeof(uint16_t));
+        std::vector<uint8_t> name_buffer(file_name_struct.name_length * sizeof(uint16_t));
+        context.reader->read(name_buffer.data(), name_buffer.size());
 
-        std::string file_name;
-        for (uint16_t unicode_char : name_buffer) {
-            if (unicode_char < 128) {
-                file_name += static_cast<char>(unicode_char);
-            } else {
-                file_name += '?';
-            }
+        try {
+            return convert_encoding_iconv(name_buffer, "UTF-16LE", "UTF-8");
+        } catch (const std::runtime_error& e) {
+            return std::string("[Error de conversion: ") + e.what() + "]";
         }
-
-        return file_name;
     }
 
     return "";
@@ -260,24 +255,27 @@ StandardInfoAttr get_stdinf_data(FileSystemContext& context, MFTAttr* attr, uint
 
 // Get attribute custom name
 std::string get_attr_custom_name(FileSystemContext& context, MFTAttr* attr, uint64_t entry_number) {
-    auto &image_meta = std::get<NTFSImage>(context.metadata);
-    int name_offset = attr->header.name_off;
     int name_length = attr->header.name_length;
-    if (name_length == 0) return "";
-
-    uint64_t offset = image_meta.boot_sector_info.cluster_MFT_start * image_meta.boot_sector_info.bytes_x_sector *
-        image_meta.boot_sector_info.sectors_x_cluster + entry_number * image_meta.entry_size + attr->offset + name_offset;
-    context.reader->seek(offset, false);
-
-    std::string name;
-    for (int i = 0; i < name_length*2; i++) {
-        uint8_t c;
-        context.reader->read(&c, sizeof(uint8_t));
-        if(c == 0) continue;
-        name.push_back(c);
+    if (name_length == 0) {
+        return "";
     }
 
-    return name;
+    auto& image_meta = std::get<NTFSImage>(context.metadata);
+    int name_offset = attr->header.name_off;
+
+    uint64_t absolute_offset = image_meta.boot_sector_info.cluster_MFT_start * image_meta.boot_sector_info.bytes_x_sector *
+            image_meta.boot_sector_info.sectors_x_cluster + entry_number * image_meta.entry_size + attr->offset + name_offset;
+
+    context.reader->seek(absolute_offset, false);
+
+    std::vector<uint8_t> name_buffer(name_length * sizeof(uint16_t));
+    context.reader->read(name_buffer.data(), name_buffer.size());
+
+    try {
+        return convert_encoding_iconv(name_buffer, "UTF-16LE", "UTF-8");
+    } catch (const std::runtime_error& e) {
+        return std::string("[Error de conversion: ") + e.what() + "]";
+    }
 }
 
 // Finding an attribute in an MFT entry given its name
@@ -322,4 +320,28 @@ std::vector<AttrListAttr> get_attribute_list_attr(const std::vector<uint8_t>& ra
     }
 
     return entries;
+}
+
+std::string convert_encoding_iconv(const std::vector<uint8_t>& input_bytes, const char* from_encoding, const char* to_encoding) {
+    iconv_t cd = iconv_open(to_encoding, from_encoding);
+    if (cd == (iconv_t)-1) {
+        throw std::runtime_error("iconv_open failed: No se pudo iniciar la conversión.");
+    }
+
+    char* in_buf = reinterpret_cast<char*>(const_cast<uint8_t*>(input_bytes.data()));
+    size_t in_bytes_left = input_bytes.size();
+
+    size_t out_buffer_size = in_bytes_left * 2 + 1;
+    std::vector<char> out_vector(out_buffer_size);
+    char* out_buf = out_vector.data();
+    size_t out_bytes_left = out_buffer_size;
+
+    size_t result = iconv(cd, &in_buf, &in_bytes_left, &out_buf, &out_bytes_left);
+    iconv_close(cd);
+
+    if (result == (size_t)-1) {
+        throw std::runtime_error(std::string("iconv failed: ") + strerror(errno));
+    }
+
+    return std::string(out_vector.data(), out_buffer_size - out_bytes_left);
 }

@@ -26,7 +26,6 @@ class MFTEntriesPanel(QWidget):
         self.current_mft_data: list[MFTEntry] = []
         self.current_page = 0
         self.total_pages = 1
-        self.total_entries = 0
         self.icons = {}
 
         self.setupUi()
@@ -49,19 +48,6 @@ class MFTEntriesPanel(QWidget):
         layout.addWidget(self.mft_table)
 
     def load_initial_data(self):
-        try:
-            self.total_entries = self.logic.get_mft_total_entries()
-        except Exception as e:
-            print(f"Error: {e}")
-            self.total_entries = 0
-
-        if self.total_entries > 0:
-            self.total_pages = math.ceil(self.total_entries / self.ENTRIES_PER_PAGE)
-            self.page_label.show()
-            self.last_page_btn.show()
-        else:
-            self.total_pages = 1
-
         self.go_to_page(0)
 
     def go_to_page(self, page_num):
