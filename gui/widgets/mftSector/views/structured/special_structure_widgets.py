@@ -66,7 +66,7 @@ class MFTHeaderWidget(CollapsibleBlock):
     def __init__(self, header_data: object, parent=None):
         super().__init__("header", parent)
         self.setObjectName("MFTHeaderBlock")
-        size = getattr(header_data, 'bytes_used', 0)
+        size = 40
         self.set_header_text("File Record Header", size)
 
         self.add_detail_row("Signature:", getattr(header_data, 'signature', 'N/A'))
@@ -85,11 +85,12 @@ class AttributeLayoutWidget(CollapsibleBlock):
 
         self.setToolTip(f"Tipo de Atributo: {attr_type}")
 
-        is_non_resident_data = "DATA" in attr_type.upper() and not is_resident
-
         self.setObjectName("ResidentAttributeBlock" if is_resident else "NonResidentAttributeBlock")
         residency_text = "Resident" if is_resident else "Non-resident"
         self.set_header_text(f"{attr_type} ({residency_text})", attr_size)
+
+        has_data_runs = attr_layout.special_data and isinstance(attr_layout.special_data[0], DataRunDetail)
+        is_mappable = not is_resident and has_data_runs
 
         header_details = attr_layout.header
         self.add_detail_row("Type Code:", hex(getattr(header_details, 'type', 0)))
@@ -98,22 +99,17 @@ class AttributeLayoutWidget(CollapsibleBlock):
         self.add_detail_row("Attribute ID:", str(getattr(header_details, 'attr_id', 'N/A')))
         self.add_detail_row("Name Length:", str(getattr(header_details, 'name_length', 'N/A')))
 
-        if is_non_resident_data:
+        if is_mappable:
             self.setup_non_resident_data_view(attr_layout)
         elif attr_layout.special_data:
             for i, item in enumerate(attr_layout.special_data):
-                if isinstance(item, DataRunDetail):
-                    self.add_detail_row(f"Run {i+1} Offset:", str(item.cluster_offset))
-                    self.add_detail_row(f"Run {i+1} Count:", str(item.cluster_count))
-                    self.add_detail_row(f"Run {i+1} Sparse:", str(item.is_sparse))
-                elif isinstance(item, AttributeListEntryDetail):
+                if isinstance(item, AttributeListEntryDetail):
                     self.add_detail_row(f"List Entry {i+1} Name:", item.type_name)
                     self.add_detail_row(f"List Entry {i+1} MFT Ref:", str(item.mft_reference))
                 else:
                     self.add_detail_row(f"Data {i+1}:", str(item))
         else:
             self.add_detail_row("Content:", "Resident data stored within attribute header.")
-
 
     def setup_non_resident_data_view(self, attr_layout: AttributeLayoutDetail):
         while self.content_layout.count():
@@ -125,7 +121,7 @@ class AttributeLayoutWidget(CollapsibleBlock):
 
         clusters_data = attr_layout.special_data if attr_layout.special_data else []
 
-        self.cta_button = QPushButton(f"Ver Mapeo de Clusters ({len(clusters_data)} fragmentos)")
+        self.cta_button = QPushButton(f"See cluster mapping ({len(clusters_data)} fragments)")
         self.cta_button.setObjectName("ctaButton")
         self.cta_button.setCheckable(True)
         self.cta_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -178,7 +174,7 @@ class ClusterMappingWidget(QWidget):
 
         self.table = QTableWidget()
         self.table.setColumnCount(4)
-        self.table.setHorizontalHeaderLabels(["Fragmento", "Cluster Inicial (LCN)", "Longitud (Clústeres)", "Sparse"])
+        self.table.setHorizontalHeaderLabels(["Fragment", "Logical Cluster Number (LCN)", "Length (Clusters)", "Sparse"])
         verticalHeader = self.table.verticalHeader()
         assert verticalHeader is not None
         verticalHeader.setVisible(False)
@@ -193,7 +189,7 @@ class ClusterMappingWidget(QWidget):
             fragment_item = QTableWidgetItem(str(i + 1))
             start_item = QTableWidgetItem(str(run.cluster_offset))
             length_item = QTableWidgetItem(str(run.cluster_count))
-            sparse_item = QTableWidgetItem("Sí" if run.is_sparse else "No")
+            sparse_item = QTableWidgetItem("Yes" if run.is_sparse else "No")
 
             sparse_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
 

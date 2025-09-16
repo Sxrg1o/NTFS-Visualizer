@@ -3,7 +3,7 @@ from PyQt6.QtCore import Qt
 from .mft_entries_panel import MFTEntriesPanel
 from .mft_attributes_panel import MFTAttributesPanel
 from gui.widgets.mftSector.views.hex_view_page import DataHexView
-from gui.widgets.mftSector.views.structured_view import StructuredEntryView
+from gui.widgets.mftSector.views.structured.structured_view import SplitMFTView
 from gui.widgets.mftSector.views.attribute_view import AttributeView
 from gui.widgets.mftSector.views.index_view import IndexTreeView
 
@@ -31,7 +31,7 @@ class MFTTab(QWidget):
         self.stacked_widget.addWidget(main_view)
 
         self.hex_view_page = DataHexView()
-        self.structured_entry_view = StructuredEntryView()
+        self.structured_entry_view = SplitMFTView()
         self.attribute_detail_view = AttributeView()
         self.index_tree_view = IndexTreeView()
 

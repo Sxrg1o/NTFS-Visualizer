@@ -1,4 +1,3 @@
-import math
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
                              QTableWidget, QTableWidgetItem, QHeaderView, QPushButton,
                              QLineEdit, QStyle, QAbstractItemView)
