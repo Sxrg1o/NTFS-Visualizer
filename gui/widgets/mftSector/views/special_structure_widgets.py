@@ -1,4 +1,4 @@
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QFrame, QFormLayout, QTableWidget, QTableWidgetItem, QTableWidget, QHeaderView
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QFrame, QFormLayout, QTableWidgetItem, QTableWidget, QHeaderView
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QCursor
 from logic.ntfs.models import AttributeLayoutDetail, DataRunDetail, AttributeListEntryDetail
@@ -58,9 +58,9 @@ class CollapsibleBlock(QFrame):
         self.hover_signal.emit(True, self.identifier)
         super().enterEvent(event)
 
-    def leaveEvent(self, event):
+    def leaveEvent(self, a0):
         self.hover_signal.emit(False, self.identifier)
-        super().leaveEvent(event)
+        super().leaveEvent(a0)
 
 class MFTHeaderWidget(CollapsibleBlock):
     def __init__(self, header_data: object, parent=None):
@@ -117,7 +117,11 @@ class AttributeLayoutWidget(CollapsibleBlock):
 
     def setup_non_resident_data_view(self, attr_layout: AttributeLayoutDetail):
         while self.content_layout.count():
-            self.content_layout.takeAt(0).widget().deleteLater()
+            base_content = self.content_layout.takeAt(0)
+            if base_content:
+                widget = base_content.widget()
+                if widget:
+                    widget.deleteLater()
 
         clusters_data = attr_layout.special_data if attr_layout.special_data else []
 
@@ -175,10 +179,13 @@ class ClusterMappingWidget(QWidget):
         self.table = QTableWidget()
         self.table.setColumnCount(4)
         self.table.setHorizontalHeaderLabels(["Fragmento", "Cluster Inicial (LCN)", "Longitud (Clústeres)", "Sparse"])
-        self.table.verticalHeader().setVisible(False)
+        verticalHeader = self.table.verticalHeader()
+        assert verticalHeader is not None
+        verticalHeader.setVisible(False)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
 
         header = self.table.horizontalHeader()
+        assert header is not None
         header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
 
         self.table.setRowCount(len(clusters_data))
