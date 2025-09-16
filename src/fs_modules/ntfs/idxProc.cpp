@@ -162,6 +162,7 @@ IdxRoot get_index(FileSystemContext& context, uint64_t entry_number, std::string
     IdxRootHead root_head = read_index_root_header(context, index_root_attr, entry_number);
 
     root.head = root_head;
+    root.name = attr_name;
 
     // First get the index root node,
     IdxNode node = get_index_node(context, true, attr_name);
@@ -188,4 +189,31 @@ IdxRoot get_index(FileSystemContext& context, uint64_t entry_number, std::string
     }
 
     return root;
+}
+
+std::string get_file_name_from_idxentry(const std::vector<uint8_t>& content) {
+    if (content.size() < sizeof(FileNameAttr)) {
+        return "[Error: Contenido demasiado corto para cabecera FileName]";
+    }
+
+    FileNameAttr file_name_struct;
+    if (!StructReader::from_bytes(file_name_struct, content)) {
+        return "[Error: No se pudo leer la cabecera del atributo]";
+    }
+
+    size_t name_length_bytes = static_cast<size_t>(file_name_struct.name_length) * sizeof(uint16_t);
+    size_t required_total_size = sizeof(FileNameAttr) + name_length_bytes;
+
+    if (content.size() < required_total_size) {
+        return "[Error: El tamaño del contenido no coincide con el nombre]";
+    }
+
+    const uint8_t* name_start_ptr = content.data() + sizeof(FileNameAttr);
+    std::vector<uint8_t> name_buffer(name_start_ptr, name_start_ptr + name_length_bytes);
+
+    try {
+        return convert_encoding_iconv(name_buffer, "UTF-16LE", "UTF-8");
+    } catch (const std::runtime_error& e) {
+        return std::string("[Error de conversión: ") + e.what() + "]";
+    }
 }

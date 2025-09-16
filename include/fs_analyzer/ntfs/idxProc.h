@@ -13,5 +13,6 @@ IdxEntry get_index_entry(FileSystemContext&, bool, std::string);
 IdxNode get_index_node(FileSystemContext&, bool, std::string);
 IdxRecord get_index_record(FileSystemContext&, MFTAttr*, uint64_t, uint64_t, std::string);
 IdxRoot get_index(FileSystemContext&, uint64_t, std::string);
+std::string get_file_name_from_idxentry(const std::vector<uint8_t>&);
 
 #endif

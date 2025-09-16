@@ -315,11 +315,18 @@ PYBIND11_MODULE(bindings, m) {
     idx_root_class
         .def(py::init<>())
         .def_readonly("head", &IdxRoot::head)
-        .def_readonly("node", &IdxRoot::node);
+        .def_readonly("node", &IdxRoot::node)
+        .def_readonly("name", &IdxRoot::name);
 
     m.def("ntfs_get_index_tree", &get_index,
             py::return_value_policy::copy,
             "Parsea y devuelve el B-Tree de un índice (ej. '$I30') para una entrada MFT.");
+
+    m.def("ntfs_get_filename_from_content", [](py::bytes buffer) -> std::string {
+        std::string data = buffer;
+        std::vector<uint8_t> content_vec(data.begin(), data.end());
+        return get_file_name_from_idxentry(content_vec);
+    }, "Extrae el nombre de archivo de un buffer de contenido de IdxEntry.");
 
     // Attribute specific
 

@@ -4,7 +4,7 @@ from typing import List, Tuple, Optional
 from logic.ntfs.models import (BootSectorInfo, BootSectorField, DataAreaInfo,
                                 ClusterChunk, ClusterStatus, MFTEntry, AttributeSummary,
                                 MFTEntryLayoutDetail, DataRunDetail, AttributeListEntryDetail,
-                                AttributeLayoutDetail, AttributeDetail, DataDetail)
+                                AttributeLayoutDetail, AttributeDetail, DataDetail, IndexTreeDisplayNode)
 
 def initialize_filesystem(file_path: str):
     try:
@@ -227,3 +227,80 @@ class NTFSHandler:
 
     def _parse_raw_bytes(self, entry_number: int, attr_summary: AttributeSummary) -> DataDetail:
         return self._parse_data(entry_number, attr_summary)
+
+    def get_index_tree_for_entry(self, entry_number: int, name: str) -> IndexTreeDisplayNode | None:
+        try:
+            raw_index_root = bindings.ntfs_get_index_tree(self.context, entry_number, name)
+            if not raw_index_root:
+                return None
+
+            root_details = {
+                "Type": raw_index_root.head.type,
+                "Collation Rule": raw_index_root.head.collation_rule,
+                "Name": raw_index_root.name
+            }
+            root_node = IndexTreeDisplayNode(
+                type_name='ROOT',
+                display_text='Index Root',
+                details=root_details
+            )
+
+            self._populate_display_node(raw_index_root.node, root_node, raw_index_root.name)
+
+            return root_node
+
+        except Exception as e:
+            print(f"Error [Logic]: No se pudo obtener el árbol de índice para la entrada {entry_number}: {e}")
+            return None
+
+    def _populate_display_node(self, cxx_node, parent_display_node: IndexTreeDisplayNode, attribute_name: str):
+        if not cxx_node:
+            return
+
+        node_details = {
+            "Start Offset": cxx_node.head.start_off,
+            "Flags": hex(cxx_node.head.flags)
+        }
+        current_display_node = IndexTreeDisplayNode(
+            type_name='NODE',
+            display_text=f'Node @ {cxx_node.head.start_off}',
+            details=node_details,
+            parent=parent_display_node
+        )
+        parent_display_node.children.append(current_display_node)
+
+        for entry in cxx_node.entries:
+            file_ref_bytes = entry.head.file_ref
+            file_ref_str = f"{int.from_bytes(file_ref_bytes, 'little'):012X}"
+            entry_name = ""
+
+            if attribute_name == "$I30" and entry.content:
+                try:
+                    content_bytes = bytes(entry.content)
+                    entry_name = bindings.ntfs_get_filename_from_content(content_bytes)
+                except Exception as e:
+                    entry_name = f"[Python Error: {e}]"
+
+            if entry_name:
+                entry_display_text = f"{entry_name} (Ref: {file_ref_str})"
+            else:
+                entry_display_text = f"Entry (Ref: {file_ref_str})"
+
+            entry_details = {
+                "Stream Length": entry.head.length_stream,
+                "Flags": hex(entry.head.flags),
+                "File Reference": file_ref_str
+            }
+            if entry_name:
+                entry_details["Name"] = entry_name
+
+            entry_node = IndexTreeDisplayNode(
+                type_name='ENTRY',
+                display_text=entry_display_text,
+                details=entry_details,
+                parent=current_display_node
+            )
+            current_display_node.children.append(entry_node)
+
+            if entry.child:
+                self._populate_display_node(entry.child, entry_node, attribute_name)

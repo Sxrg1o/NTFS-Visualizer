@@ -212,7 +212,7 @@ void print_node(const IdxNode& node) {
 }
 
 void test_show_index(FileSystemContext& context, uint64_t entry_num) {
-    IdxRoot root = get_index(context, entry_num, "$SII");
+    IdxRoot root = get_index(context, entry_num, "$I30");
     IdxNode root_node = root.node;
     print_node(root_node);
 }

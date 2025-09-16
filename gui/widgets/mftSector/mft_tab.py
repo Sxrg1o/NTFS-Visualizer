@@ -5,10 +5,10 @@ from .mft_attributes_panel import MFTAttributesPanel
 from gui.widgets.mftSector.views.hex_view_page import DataHexView
 from gui.widgets.mftSector.views.structured.structured_view import SplitMFTView
 from gui.widgets.mftSector.views.attribute_view import AttributeView
-from gui.widgets.mftSector.views.index_view import IndexTreeView
+from gui.widgets.mftSector.views.index.index_view import IndexTreeView
 
 from gui.utils.signals import app_signals
-from logic.ntfs.models import MFTEntry, AttributeDetail, DataDetail, MFTEntryLayoutDetail
+from logic.ntfs.models import MFTEntry, AttributeDetail, DataDetail, MFTEntryLayoutDetail, IndexTreeDisplayNode
 
 class MFTTab(QWidget):
     def __init__(self, logic_handler):
@@ -65,8 +65,8 @@ class MFTTab(QWidget):
         self.structured_entry_view.load_data(entry_data, layout_dto)
         self.stacked_widget.setCurrentWidget(self.structured_entry_view)
 
-    def _show_index_tree_view(self, entry_data: MFTEntry):
-        self.index_tree_view.load_data(entry_data)
+    def _show_index_tree_view(self, entry_data: MFTEntry, index_tree_dto: IndexTreeDisplayNode):
+        self.index_tree_view.load_data(entry_data, index_tree_dto)
         self.stacked_widget.setCurrentWidget(self.index_tree_view)
 
     def _show_main_view(self):

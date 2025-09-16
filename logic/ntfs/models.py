@@ -100,3 +100,11 @@ class MFTEntryLayoutDetail:
     free_space_size: int
 
 AttributeDetail = Union[StandardInformationDetail, FileNameDetail, DataDetail, MFTEntryLayoutDetail]
+
+@dataclass
+class IndexTreeDisplayNode:
+    type_name: str  # 'ROOT', 'NODE', 'ENTRY'
+    display_text: str
+    details: dict
+    parent: Optional['IndexTreeDisplayNode'] = None
+    children: List['IndexTreeDisplayNode'] = field(default_factory=list)

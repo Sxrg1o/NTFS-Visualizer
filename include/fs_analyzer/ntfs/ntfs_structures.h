@@ -533,6 +533,7 @@ typedef struct {
 typedef struct {
     IdxRootHead head;
     IdxNode node; // Always has just one node (root)
+    std::string name;
 } IdxRoot;
 
 typedef struct {

@@ -1,4 +1,4 @@
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QFrame, QLabel, QPushButton
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QFrame, QLabel, QPushButton, QLayout
 from PyQt6.QtCore import Qt
 
 from gui.utils.signals import app_signals
@@ -30,21 +30,24 @@ class MFTAttributesPanel(QWidget):
 
         self.attributes_frame = QFrame()
         self.attributes_layout = QVBoxLayout(self.attributes_frame)
-        self.attributes_layout.setContentsMargins(0,0,0,0)
+        self.attributes_layout.setContentsMargins(0, 0, 0, 0)
         self.attributes_layout.setSpacing(8)
 
+        self.index_actions_frame = QFrame()
+        self.index_actions_layout = QVBoxLayout(self.index_actions_frame)
+        self.index_actions_layout.setContentsMargins(0, 10, 0, 0)
+        self.index_actions_layout.setSpacing(8)
+
         self.view_entry_btn = self._create_action_button("View Entry Structure →")
-        self.view_index_btn = self._create_action_button("View Index Tree Structure →")
 
         layout.addWidget(header)
         layout.addWidget(self.details_title)
         layout.addWidget(self.attributes_frame)
         layout.addStretch()
         layout.addWidget(self.view_entry_btn)
-        layout.addWidget(self.view_index_btn)
+        layout.addWidget(self.index_actions_frame)
 
         self.view_entry_btn.clicked.connect(self._on_view_entry_structure_clicked)
-        self.view_index_btn.clicked.connect(self._on_view_index_tree_clicked)
 
         self.clear_details()
 
@@ -56,13 +59,21 @@ class MFTAttributesPanel(QWidget):
 
     def display_for_entry(self, entry_data: MFTEntry):
         self.current_entry_data = entry_data
-        self._clear_attribute_buttons()
+        self.clear_details(keep_title=True)
         self.details_title.setText(f"Entry {entry_data.entry_number}: {entry_data.file_name}")
 
-        has_index_attribute = False
         for attr_summary in entry_data.attributes:
             if "INDEX" in attr_summary.type_name.upper():
-                has_index_attribute = True
+                index_name = attr_summary.custom_name or ""
+                display_name = index_name or "Default"
+
+                btn_text = f"View Index Tree ({display_name}) →"
+                index_button = self._create_action_button(btn_text)
+
+                index_button.clicked.connect(
+                    lambda checked=False, name=index_name: self._on_view_specific_index_tree_clicked(name)
+                )
+                self.index_actions_layout.addWidget(index_button)
                 continue
 
             attr_text = f"{attr_summary.type_name}"
@@ -78,14 +89,24 @@ class MFTAttributesPanel(QWidget):
             self.attributes_layout.addWidget(attr_button)
 
         self.view_entry_btn.show()
-        self.view_index_btn.setVisible(has_index_attribute)
 
-    def clear_details(self):
-        self.current_entry_data = None
-        self._clear_attribute_buttons()
-        self.details_title.setText("Select an entry from the left")
+    def clear_details(self, keep_title=False):
+        if not keep_title:
+            self.current_entry_data = None
+            self.details_title.setText("Select an entry from the left")
+
+        self._clear_layout(self.attributes_layout)
+        self._clear_layout(self.index_actions_layout)
+
         self.view_entry_btn.hide()
-        self.view_index_btn.hide()
+
+    def _clear_layout(self, layout: QLayout):
+        while layout.count():
+            child = layout.takeAt(0)
+            if child:
+                widget = child.widget()
+                if widget:
+                    widget.deleteLater()
 
     def _clear_attribute_buttons(self):
         while self.attributes_layout.count():
@@ -124,5 +145,21 @@ class MFTAttributesPanel(QWidget):
     def _on_view_index_tree_clicked(self):
         if self.current_entry_data is None: return
 
-        if self.current_entry_data:
-            app_signals.view_index_tree_requested.emit(self.current_entry_data)
+        index_tree_dto = self.logic.get_index_tree_for_entry(self.current_entry_data.entry_number, "")
+
+        if index_tree_dto:
+            app_signals.view_index_tree_requested.emit(self.current_entry_data, index_tree_dto)
+
+    def _on_view_specific_index_tree_clicked(self, index_name: str):
+        if self.current_entry_data is None:
+            return
+
+        index_tree_dto = self.logic.get_index_tree_for_entry(
+            self.current_entry_data.entry_number,
+            index_name
+        )
+
+        if index_tree_dto:
+            app_signals.view_index_tree_requested.emit(self.current_entry_data, index_tree_dto)
+        else:
+            print(f"Error: No se pudo cargar el árbol de índice '{index_name}'")
