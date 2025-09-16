@@ -102,6 +102,14 @@ PYBIND11_MODULE(bindings, m) {
     }, "Devuelve los bytes crudos de un clúster específico.", py::arg("context"), py::arg("cluster_number"));
 
     // MFT Section
+    py::class_<MFTEntryHeader>(m, "MFTEntryHeader")
+        .def(py::init<>())
+        .def_readonly("signature", &MFTEntryHeader::signature)
+        .def_readonly("LSN", &MFTEntryHeader::LSN)
+        .def_readonly("flags", &MFTEntryHeader::flags)
+        .def_readonly("used_size", &MFTEntryHeader::used_size)
+        .def_readonly("alloc_size", &MFTEntryHeader::alloc_size);
+
     py::class_<MFTAttrHeader>(m, "MFTAttrHeader")
         .def_readonly("type", &MFTAttrHeader::type)
         .def_readonly("length", &MFTAttrHeader::length)
@@ -138,12 +146,20 @@ PYBIND11_MODULE(bindings, m) {
         .def_readonly("id", &AttributeListEntry::id)
         .def_readonly("name", &AttributeListEntry::name);
 
+    py::enum_<SpecialDataType>(m, "SpecialDataType")
+        .value("NONE", SpecialDataType::NONE)
+        .value("DATA_RUNS", SpecialDataType::DATA_RUNS)
+        .value("ATTR_LIST", SpecialDataType::ATTR_LIST)
+        .export_values();
+
     py::class_<AttributeLayout>(m, "AttributeLayout")
         .def(py::init<>())
         .def_readonly("header", &AttributeLayout::header)
         .def_readonly("name", &AttributeLayout::name)
         .def_readonly("custom_name", &AttributeLayout::custom_name)
-        .def_readonly("special_data", &AttributeLayout::special_data);
+        .def_readonly("type", &AttributeLayout::type)
+        .def_readonly("data_runs", &AttributeLayout::data_runs)
+        .def_readonly("attribute_list", &AttributeLayout::attribute_list);
 
     py::class_<MFTEntryLayout>(m, "MFTEntryLayout")
         .def(py::init<>())
@@ -234,14 +250,14 @@ PYBIND11_MODULE(bindings, m) {
                         memcpy(&ref, raw_entry.file_reference, 6);
                         list_entries_api.push_back({raw_entry.type, ref, raw_entry.id, get_attr_name(context, raw_entry.type)});
                     }
-                    attr_layout.special_data = list_entries_api;
-
+                    attr_layout.type = SpecialDataType::ATTR_LIST;
+                    attr_layout.attribute_list = list_entries_api;
                 } else if (attr.header.resident_flag != ATTR_RESIDENT) {
                     DataAttr data_attribute_info = read_data_attribute(context, &attr, entry.number);
-                    attr_layout.special_data = data_attribute_info.runs;
-
+                    attr_layout.type = SpecialDataType::DATA_RUNS;
+                    attr_layout.data_runs = data_attribute_info.runs;
                 } else {
-                    attr_layout.special_data = std::monostate{};
+                    attr_layout.type = SpecialDataType::NONE;
                 }
 
                 layout.attributes.push_back(attr_layout);

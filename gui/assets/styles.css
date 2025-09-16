@@ -346,3 +346,101 @@ QSplitter::handle:horizontal {
     background-color: #4a4a4a;
     border: 1px solid #555555;
 }
+
+#MFTHeaderBlock,
+#ResidentAttributeBlock,
+#NonResidentAttributeBlock,
+#FreeSpaceBlock,
+#DataClusterBlock {
+    border: 1px solid #3c3c3c;
+    border-radius: 4px;
+    background-color: #252526;
+}
+
+#MFTHeaderBlock {
+    background-color: #2d3a2d;
+}
+#ResidentAttributeBlock {
+    background-color: #2d313a;
+}
+#NonResidentAttributeBlock {
+    background-color: #3a2d2d;
+}
+#FreeSpaceBlock {
+    background-color: transparent;
+    border-style: dashed;
+    color: #888888;
+}
+#DataClusterBlock {
+    background-color: #3a2d2d;
+    min-width: 120px;
+}
+
+CollapsibleBlock > QPushButton {
+    background-color: transparent;
+    border: none;
+    border-bottom: 1px solid #3c3c3c;
+    border-top-left-radius: 4px;
+    border-top-right-radius: 4px;
+    font-size: 10pt;
+    color: #d4d4d4;
+}
+
+CollapsibleBlock > QPushButton:not(:checked) {
+    border-bottom: none;
+    border-bottom-left-radius: 4px;
+    border-bottom-right-radius: 4px;
+}
+
+CollapsibleBlock > QFrame {
+    border: none;
+    border-bottom-left-radius: 4px;
+    border-bottom-right-radius: 4px;
+}
+
+CollapsibleBlock QFormLayout QLabel {
+    color: #a0a0a0;
+    font-size: 9pt;
+    padding-top: 2px;
+}
+
+#NonResidentAttributeBlock[highlighted="true"],
+#DataClusterBlock[highlighted="true"] {
+    border: 1px solid #e5c07b;
+}
+
+#DataClusterBlock #blockTitle {
+    font-weight: bold;
+}
+
+#ctaButton {
+    background-color: #3d4a5a;
+    border: 1px solid #5c6a7a;
+    padding: 12px;
+    margin: 10px 10px;
+    border-radius: 4px;
+    font-weight: bold;
+}
+
+#ctaButton:hover {
+    background-color: #4a5a6a;
+}
+
+#ctaButton:checked {
+    background-color: #2a3a4a;
+    border-color: #3c4a5a;
+}
+
+#ClusterMappingPanel {
+    margin: 0px 10px 10px 10px;
+}
+
+#ClusterMappingPanel QTableWidget {
+    background-color: #1e1e1e;
+    border: 1px solid #3c3c3c;
+}
+
+#ClusterMappingPanel #blockTitle {
+    font-weight: bold;
+    padding-bottom: 5px;
+}

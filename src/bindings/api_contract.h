@@ -2,6 +2,12 @@
 #include "../../include/fs_analyzer/ntfs/ntfs_structures.h"
 #include <variant>
 
+enum class SpecialDataType {
+    NONE,
+    DATA_RUNS,
+    ATTR_LIST
+};
+
 struct AttributeSummary {
     uint32_t type_code;
     uint16_t attr_id;
@@ -35,7 +41,9 @@ struct AttributeLayout {
     MFTAttrHeader header;
     std::string name;
     std::string custom_name = "";
-    std::variant<std::monostate, std::vector<DataRun>, std::vector<AttributeListEntry>> special_data;
+    SpecialDataType type = SpecialDataType::NONE;
+    std::vector<DataRun> data_runs;
+    std::vector<AttributeListEntry> attribute_list;
 };
 
 struct MFTEntryLayout {

@@ -89,6 +89,8 @@ class AttributeListEntryDetail:
 @dataclass
 class AttributeLayoutDetail:
     header: object
+    name: str
+    custom_name: str
     special_data: Optional[Union[List[DataRunDetail], List[AttributeListEntryDetail]]]
 
 @dataclass

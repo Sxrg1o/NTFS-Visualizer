@@ -1,5 +1,5 @@
 from PyQt6.QtCore import QObject, pyqtSignal
-from logic.ntfs.models import MFTEntry, DataDetail
+from logic.ntfs.models import MFTEntry, DataDetail, MFTEntryLayoutDetail
 
 class AppSignals(QObject):
     mft_entry_selected = pyqtSignal(MFTEntry)
@@ -7,7 +7,7 @@ class AppSignals(QObject):
 
     view_mft_data_hex_requested = pyqtSignal(MFTEntry, DataDetail)
     view_mft_attribute_detail_requested = pyqtSignal(MFTEntry, object)
-    view_entry_structure_requested = pyqtSignal(MFTEntry)
+    view_entry_structure_requested = pyqtSignal(MFTEntry, MFTEntryLayoutDetail)
     view_index_tree_requested = pyqtSignal(MFTEntry)
 
     return_to_mft_main_view = pyqtSignal()

@@ -8,7 +8,7 @@ from gui.widgets.mftSector.views.attribute_view import AttributeView
 from gui.widgets.mftSector.views.index_view import IndexTreeView
 
 from gui.utils.signals import app_signals
-from logic.ntfs.models import MFTEntry, AttributeDetail, DataDetail
+from logic.ntfs.models import MFTEntry, AttributeDetail, DataDetail, MFTEntryLayoutDetail
 
 class MFTTab(QWidget):
     def __init__(self, logic_handler):
@@ -61,8 +61,8 @@ class MFTTab(QWidget):
         self.attribute_detail_view.load_data(entry_data, attr_detail)
         self.stacked_widget.setCurrentWidget(self.attribute_detail_view)
 
-    def _show_entry_structure_view(self, entry_data: MFTEntry):
-        self.structured_entry_view.load_data(entry_data)
+    def _show_entry_structure_view(self, entry_data: MFTEntry, layout_dto: MFTEntryLayoutDetail):
+        self.structured_entry_view.load_data(entry_data, layout_dto)
         self.stacked_widget.setCurrentWidget(self.structured_entry_view)
 
     def _show_index_tree_view(self, entry_data: MFTEntry):

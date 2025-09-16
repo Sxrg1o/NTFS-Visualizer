@@ -175,40 +175,40 @@ class NTFSHandler:
 
     def get_mft_entry_layout(self, entry_number: int) -> Optional[MFTEntryLayoutDetail]:
         try:
-            layout_cpp = bindings.ntfs_get_mft_entry_layout(self.context, entry_number)
+            layout_dto_cpp = bindings.ntfs_get_mft_entry_layout(self.context, entry_number)
 
             attributes_dto = []
-            for attr_layout_cpp in layout_cpp.attributes:
+            for attr_layout_cpp in layout_dto_cpp.attributes:
                 special_data_dto = None
 
-                if attr_layout_cpp.has_data_runs():
-                    runs_cpp = attr_layout_cpp.get_data_runs()
+                if attr_layout_cpp.type == bindings.SpecialDataType.DATA_RUNS:
                     special_data_dto = [
                         DataRunDetail(
                             cluster_offset=run.cluster_offset,
                             cluster_count=run.cluster_count,
                             is_sparse=run.is_sparse
-                        ) for run in runs_cpp
+                        ) for run in attr_layout_cpp.data_runs
                     ]
-                elif attr_layout_cpp.has_attribute_list():
-                    list_cpp = attr_layout_cpp.get_attribute_list()
+                elif attr_layout_cpp.type == bindings.SpecialDataType.ATTR_LIST:
                     special_data_dto = [
                         AttributeListEntryDetail(
                             type_name=entry.name,
                             mft_reference=entry.mft_reference,
                             id=entry.id
-                        ) for entry in list_cpp
+                        ) for entry in attr_layout_cpp.attribute_list
                     ]
 
                 attributes_dto.append(AttributeLayoutDetail(
                     header=attr_layout_cpp.header,
+                    name=attr_layout_cpp.name,
+                    custom_name=attr_layout_cpp.custom_name,
                     special_data=special_data_dto
                 ))
 
             return MFTEntryLayoutDetail(
-                header=layout_cpp.header,
+                header=layout_dto_cpp.header,
                 attributes=attributes_dto,
-                free_space_size=layout_cpp.free_space_size
+                free_space_size=layout_dto_cpp.free_space_size
             )
         except Exception as e:
             print(f"Error [Logic]: No se pudo obtener el layout de la entrada MFT: {e}")
