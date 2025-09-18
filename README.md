@@ -50,8 +50,6 @@ The graphical interface, connected to the backend via `pybind11`, offers multipl
 ### TODO List
 
 * [ ] **Enhance Attribute Views**: Develop dedicated UI views for complex attributes (e.g., `$FILE_NAME`, `$STANDARD_INFORMATION`) to better visualize their internal fields and flags.
-* [ ] **Refine Index View**: Improve the B-Tree visualization for directories, enhancing node navigation and the clarity of index entry displays.
-* [ ] **Implement High-Level Structure View**: Create a graphical view that illustrates the relationships between an MFT record, its attributes, and its corresponding data clusters on the volume map.
 * [ ] **Resolve Security Descriptors**: Implement logic to resolve the Security ID from a file's `$STANDARD_INFORMATION` attribute by cross-referencing it with entries in the `$Secure` metafile.
 * [ ] **Large Volume Stress Testing**: Conduct comprehensive performance and stability testing using large disk images (1TB+) to identify and resolve potential bottlenecks or memory management issues.
 
