@@ -460,3 +460,23 @@ NodeVisualizerWidget {
     border: 1px solid #3c3c3c;
     margin-top: 10px;
 }
+
+QTreeView {
+    border: 1px solid #3c3c3c;
+    background-color: #252526;
+    border-radius: 4px;
+    padding: 5px;
+}
+
+QTreeView::item {
+    padding: 4px 0px;
+}
+
+QTreeView::item:selected {
+    background-color: #555555;
+    color: #ffffff;
+}
+
+QTreeView::branch {
+    background-color: transparent;
+}
