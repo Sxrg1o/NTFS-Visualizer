@@ -14,7 +14,6 @@ class IndexTreeView(QWidget):
         super().__init__(parent)
         self.current_entry: MFTEntry | None = None
         self.tree_model: IndexTreeModel | None = None
-        self._signal_connected = False
         self.setupUi()
 
     def setupUi(self):
@@ -97,9 +96,7 @@ class IndexTreeView(QWidget):
         selectionModel = self.tree_view.selectionModel()
         assert selectionModel is not None
 
-        if not self._signal_connected:
-            selectionModel.currentChanged.connect(self._on_node_selected)
-            self._signal_connected = True
+        selectionModel.currentChanged.connect(self._on_node_selected)
 
         root_model_index = self.tree_model.index(0, 0, QModelIndex())
         if root_model_index.isValid():
