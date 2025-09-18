@@ -63,7 +63,7 @@ class MFTAttributesPanel(QWidget):
         self.details_title.setText(f"Entry {entry_data.entry_number}: {entry_data.file_name}")
 
         for attr_summary in entry_data.attributes:
-            if "INDEX" in attr_summary.type_name.upper():
+            if "INDEX_ROOT" in attr_summary.type_name.upper():
                 index_name = attr_summary.custom_name or ""
                 display_name = index_name or "Default"
 

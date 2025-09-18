@@ -45,13 +45,11 @@ class MainWindow(QMainWindow):
         self.welcome_screen.image_selected.connect(self.start_image_load_process)
 
     def _load_task(self, file_path: str, progress_callback=None):
-        print("THREAD: Iniciando carga de sistema de archivos...")
         handler = initialize_filesystem(file_path)
 
         if not handler:
             raise RuntimeError(f"Failed to initialize filesystem for {file_path}")
 
-        print("THREAD: Carga de sistema de archivos completa. Handler creado.")
         return handler
 
     @pyqtSlot(str)
@@ -65,7 +63,6 @@ class MainWindow(QMainWindow):
 
 
     def _on_load_successful(self, handler):
-        print("MAIN: El hilo de carga terminó. Configurando vistas...")
         self.logic_handler = handler
         self.context = handler.context
 

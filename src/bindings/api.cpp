@@ -105,10 +105,10 @@ PYBIND11_MODULE(bindings, m) {
     py::class_<MFTEntryHeader>(m, "MFTEntryHeader")
         .def(py::init<>())
         .def_readonly("signature", &MFTEntryHeader::signature)
-        .def_readonly("LSN", &MFTEntryHeader::LSN)
         .def_readonly("flags", &MFTEntryHeader::flags)
         .def_readonly("used_size", &MFTEntryHeader::used_size)
-        .def_readonly("alloc_size", &MFTEntryHeader::alloc_size);
+        .def_readonly("alloc_size", &MFTEntryHeader::alloc_size)
+        .def_readonly("first_attr_off", &MFTEntryHeader::first_attr_off);
 
     py::class_<MFTAttrHeader>(m, "MFTAttrHeader")
         .def_readonly("type", &MFTAttrHeader::type)
@@ -288,11 +288,21 @@ PYBIND11_MODULE(bindings, m) {
 
     py::class_<IdxNodeHead>(m, "IdxNodeHead")
         .def_readonly("start_off", &IdxNodeHead::start_off)
-        .def_readonly("flags", &IdxNodeHead::flags);
+        .def_property_readonly("flags", [](const IdxNodeHead& h) {
+            if(h.flags & IDX_NODE_CHILD) return "HAS CHILD";
+            return "NO FLAGS";
+        });
 
     py::class_<IdxEntryHead>(m, "IdxEntryHead")
         .def_readonly("length_stream", &IdxEntryHead::length_stream)
-        .def_readonly("flags", &IdxEntryHead::flags)
+        .def_readonly("length_entry", &IdxEntryHead::length_entry)
+        .def_property_readonly("flags", [](const IdxEntryHead& h) {
+            std::string f = "";
+            if(h.flags & IDX_SUBNODE) f += "HAS CHILD ";
+            if(h.flags & IDX_LAST) f += "LAST NODE";
+            if(f=="") f = "NO FLAGS";
+            return f;
+        })
         .def_property_readonly("file_ref", [](const IdxEntryHead& h) {
             return py::bytes(reinterpret_cast<const char*>(h.file_ref), 6);
         });

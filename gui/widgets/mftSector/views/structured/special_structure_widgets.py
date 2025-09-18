@@ -1,7 +1,8 @@
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QFrame, QFormLayout, QTableWidgetItem, QTableWidget, QHeaderView
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QCursor
-from logic.ntfs.models import AttributeLayoutDetail, DataRunDetail, AttributeListEntryDetail
+from logic.ntfs.models import AttributeLayoutDetail, DataRunDetail, AttributeListEntryDetail, EntryHeader
+from typing import Callable, List, Any
 
 class CollapsibleBlock(QFrame):
     hover_signal = pyqtSignal(bool, str)
@@ -63,16 +64,17 @@ class CollapsibleBlock(QFrame):
         super().leaveEvent(a0)
 
 class MFTHeaderWidget(CollapsibleBlock):
-    def __init__(self, header_data: object, parent=None):
+    def __init__(self, header_data: EntryHeader, parent=None):
         super().__init__("header", parent)
         self.setObjectName("MFTHeaderBlock")
         size = 40
         self.set_header_text("File Record Header", size)
 
-        self.add_detail_row("Signature:", getattr(header_data, 'signature', 'N/A'))
-        self.add_detail_row("Sequence:", str(getattr(header_data, 'sequence', 'N/A')))
-        self.add_detail_row("Link Count:", str(getattr(header_data, 'link_count', 'N/A')))
-        self.add_detail_row("First Attr Offset:", str(getattr(header_data, 'attr_offset', 'N/A')))
+        self.add_detail_row("Signature:", str(getattr(header_data, 'signature', 'N/A')))
+        self.add_detail_row("Allocated Size:", str(getattr(header_data, 'alloc_size', 'N/A')))
+        self.add_detail_row("Used Size:", str(getattr(header_data, 'used_size', 'N/A')))
+        self.add_detail_row("Flags:", str(getattr(header_data, 'flags', 'N/A')))
+        self.add_detail_row("First Attribute Offset:", getattr(header_data, 'first_attr_off', 'N/A'))
 
 class AttributeLayoutWidget(CollapsibleBlock):
     def __init__(self, attr_layout: AttributeLayoutDetail, parent=None):
@@ -83,7 +85,7 @@ class AttributeLayoutWidget(CollapsibleBlock):
         attr_type = attr_layout.name
         attr_size = attr_layout.header.length
 
-        self.setToolTip(f"Tipo de Atributo: {attr_type}")
+        self.setToolTip(f"Attribute Type: {attr_type}")
 
         self.setObjectName("ResidentAttributeBlock" if is_resident else "NonResidentAttributeBlock")
         residency_text = "Resident" if is_resident else "Non-resident"
@@ -95,43 +97,52 @@ class AttributeLayoutWidget(CollapsibleBlock):
         header_details = attr_layout.header
         self.add_detail_row("Type Code:", hex(getattr(header_details, 'type', 0)))
         self.add_detail_row("Length:", str(getattr(header_details, 'length', 'N/A')))
-        self.add_detail_row("Is Resident:", str(not getattr(header_details, 'resident_flag', True)))
         self.add_detail_row("Attribute ID:", str(getattr(header_details, 'attr_id', 'N/A')))
         self.add_detail_row("Name Length:", str(getattr(header_details, 'name_length', 'N/A')))
 
-        if is_mappable:
-            self.setup_non_resident_data_view(attr_layout)
-        elif attr_layout.special_data:
-            for i, item in enumerate(attr_layout.special_data):
-                if isinstance(item, AttributeListEntryDetail):
-                    self.add_detail_row(f"List Entry {i+1} Name:", item.type_name)
-                    self.add_detail_row(f"List Entry {i+1} MFT Ref:", str(item.mft_reference))
-                else:
-                    self.add_detail_row(f"Data {i+1}:", str(item))
+        if attr_layout.special_data:
+            self._setup_collapsible_panel(attr_layout.special_data)
+
+    def _setup_collapsible_panel(self, data: list):
+        if not data:
+            return
+
+        first_item = data[0]
+        config = {}
+
+        if isinstance(first_item, DataRunDetail):
+            config = {
+                "title": "Cluster Runlist",
+                "headers": ["Fragment", "First Cluster Number", "Length", "Sparse"],
+                "mapper": _map_datarun_to_row,
+                "button_text": f"See cluster mapping ({len(data)} fragments)"
+            }
+        elif isinstance(first_item, AttributeListEntryDetail):
+            config = {
+                "title": "Attribute List Entries",
+                "headers": ["Attribute Name", "MFT Reference", "Attribute ID"],
+                "mapper": _map_attrlist_to_row,
+                "button_text": f"See attribute list ({len(data)} entries)"
+            }
         else:
-            self.add_detail_row("Content:", "Resident data stored within attribute header.")
+            return
 
-    def setup_non_resident_data_view(self, attr_layout: AttributeLayoutDetail):
-        while self.content_layout.count():
-            base_content = self.content_layout.takeAt(0)
-            if base_content:
-                widget = base_content.widget()
-                if widget:
-                    widget.deleteLater()
-
-        clusters_data = attr_layout.special_data if attr_layout.special_data else []
-
-        self.cta_button = QPushButton(f"See cluster mapping ({len(clusters_data)} fragments)")
+        self.cta_button = QPushButton(config["button_text"])
         self.cta_button.setObjectName("ctaButton")
         self.cta_button.setCheckable(True)
-        self.cta_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.content_layout.addWidget(self.cta_button)
+        self.cta_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.content_layout.addRow(self.cta_button)
 
-        self.mapping_panel = ClusterMappingWidget(clusters_data)
-        self.mapping_panel.setVisible(False)
-        self.content_layout.addWidget(self.mapping_panel)
+        self.data_panel = SpecialDataPanel(
+            title=config["title"],
+            headers=config["headers"],
+            data=data,
+            row_mapper_fn=config["mapper"]
+        )
+        self.data_panel.setVisible(False)
+        self.content_layout.addRow(self.data_panel)
 
-        self.cta_button.toggled.connect(self.mapping_panel.setVisible)
+        self.cta_button.toggled.connect(self.data_panel.setVisible)
 
 class FreeSpaceWidget(QFrame):
     def __init__(self, size: int, parent=None):
@@ -161,45 +172,50 @@ class DataClusterWidget(QFrame):
         layout.addWidget(id_label)
         layout.addWidget(size_label)
 
-class ClusterMappingWidget(QWidget):
-    def __init__(self, clusters_data: list, parent=None):
+class SpecialDataPanel(QWidget):
+    def __init__(self, title: str, headers: List[str], data: List[Any],
+                 row_mapper_fn: Callable[[int, Any], List[str]], parent=None):
         super().__init__(parent)
-        self.setObjectName("ClusterMappingPanel")
-
+        self.setObjectName("SpecialDataPanel")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(15, 10, 15, 10)
 
-        title = QLabel("Cluster Runlist")
-        title.setObjectName("blockTitle")
+        title_label = QLabel(title)
+        title_label.setObjectName("blockTitle")
 
         self.table = QTableWidget()
-        self.table.setColumnCount(4)
-        self.table.setHorizontalHeaderLabels(["Fragment", "Logical Cluster Number (LCN)", "Length (Clusters)", "Sparse"])
+        self.table.setColumnCount(len(headers))
+        self.table.setHorizontalHeaderLabels(headers)
         verticalHeader = self.table.verticalHeader()
-        assert verticalHeader is not None
-        verticalHeader.setVisible(False)
-        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        horizontalHeader = self.table.horizontalHeader()
+        if verticalHeader:
+            verticalHeader.setVisible(False)
+            self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        if horizontalHeader:
+            horizontalHeader.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
 
-        header = self.table.horizontalHeader()
-        assert header is not None
-        header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.table.setRowCount(len(data))
+        for i, item in enumerate(data):
+            row_data = row_mapper_fn(i, item)
+            for j, cell_text in enumerate(row_data):
+                self.table.setItem(i, j, QTableWidgetItem(cell_text))
 
-        self.table.setRowCount(len(clusters_data))
-        for i, run in enumerate(clusters_data):
-            fragment_item = QTableWidgetItem(str(i + 1))
-            start_item = QTableWidgetItem(str(run.cluster_offset))
-            length_item = QTableWidgetItem(str(run.cluster_count))
-            sparse_item = QTableWidgetItem("Yes" if run.is_sparse else "No")
-
-            sparse_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-
-            self.table.setItem(i, 0, fragment_item)
-            self.table.setItem(i, 1, start_item)
-            self.table.setItem(i, 2, length_item)
-            self.table.setItem(i, 3, sparse_item)
-
-        if clusters_data:
-            self.table.setFixedHeight(self.table.rowHeight(0) * (len(clusters_data) + 1) + 2)
-
-        layout.addWidget(title)
+        layout.addWidget(title_label)
         layout.addWidget(self.table)
+
+# Helpers
+
+def _map_datarun_to_row(index: int, run: DataRunDetail) -> List[str]:
+    return [
+        str(index + 1),
+        str(run.cluster_offset),
+        str(run.cluster_count),
+        "Yes" if run.is_sparse else "No"
+    ]
+
+def _map_attrlist_to_row(index: int, entry: AttributeListEntryDetail) -> List[str]:
+    return [
+        entry.type_name,
+        str(entry.mft_reference),
+        str(entry.id)
+    ]

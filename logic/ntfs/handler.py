@@ -259,7 +259,7 @@ class NTFSHandler:
 
         node_details = {
             "Start Offset": cxx_node.head.start_off,
-            "Flags": hex(cxx_node.head.flags)
+            "Flags": cxx_node.head.flags
         }
         current_display_node = IndexTreeDisplayNode(
             type_name='NODE',
@@ -271,7 +271,7 @@ class NTFSHandler:
 
         for entry in cxx_node.entries:
             file_ref_bytes = entry.head.file_ref
-            file_ref_str = f"{int.from_bytes(file_ref_bytes, 'little'):012X}"
+            file_ref_str = f"{int.from_bytes(file_ref_bytes, 'little')}"
             entry_name = ""
 
             if attribute_name == "$I30" and entry.content:
@@ -288,7 +288,8 @@ class NTFSHandler:
 
             entry_details = {
                 "Stream Length": entry.head.length_stream,
-                "Flags": hex(entry.head.flags),
+                "Entry Length": entry.head.length_entry,
+                "Flags": entry.head.flags,
                 "File Reference": file_ref_str
             }
             if entry_name:

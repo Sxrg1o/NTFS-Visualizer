@@ -87,15 +87,33 @@ class AttributeListEntryDetail:
     id: int
 
 @dataclass
+class AttributeHeader:
+    type: int
+    length: int
+    resident_flag: int
+    name_length: int
+    name_off: int
+    flags: int
+    attr_id: int
+
+@dataclass
+class EntryHeader:
+    signature: int
+    alloc_size: int
+    used_size: int
+    flags: int
+    first_attr_off: int
+
+@dataclass
 class AttributeLayoutDetail:
-    header: object
+    header: AttributeHeader
     name: str
     custom_name: str
     special_data: Optional[Union[List[DataRunDetail], List[AttributeListEntryDetail]]]
 
 @dataclass
 class MFTEntryLayoutDetail:
-    header: object
+    header: EntryHeader
     attributes: List[AttributeLayoutDetail]
     free_space_size: int
 

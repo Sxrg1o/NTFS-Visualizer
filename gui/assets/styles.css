@@ -431,16 +431,32 @@ CollapsibleBlock QFormLayout QLabel {
     border-color: #3c4a5a;
 }
 
-#ClusterMappingPanel {
+#SpecialDataPanel {
     margin: 0px 10px 10px 10px;
 }
 
-#ClusterMappingPanel QTableWidget {
+#SpecialDataPanel QTableWidget {
     background-color: #1e1e1e;
-    border: 1px solid #3c3c3c;
+    border: 0px;
 }
 
-#ClusterMappingPanel #blockTitle {
+#SpecialDataPanel #blockTitle {
     font-weight: bold;
-    padding-bottom: 5px;
+    padding-bottom: 10px;
+}
+
+#helpPanel {
+    background-color: #2a3a4a;
+    border: 1px solid #3c4a5a;
+    border-radius: 4px;
+    padding: 10px;
+    font-size: 9pt;
+    color: #c0c0c0;
+}
+
+NodeVisualizerWidget {
+    background-color: #252526;
+    border-radius: 4px;
+    border: 1px solid #3c3c3c;
+    margin-top: 10px;
 }
