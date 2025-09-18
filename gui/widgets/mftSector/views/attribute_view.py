@@ -11,7 +11,7 @@ class AttributeView(QWidget):
 
     def setupUi(self):
         layout = QVBoxLayout(self)
-        back_btn = QPushButton("← Regresar a la tabla MFT")
+        back_btn = QPushButton("← Back to MFT Table")
         back_btn.setObjectName("actionButton")
 
         back_btn.clicked.connect(app_signals.return_to_mft_main_view.emit)

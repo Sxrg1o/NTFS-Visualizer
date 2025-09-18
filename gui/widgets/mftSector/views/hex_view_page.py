@@ -13,7 +13,7 @@ class DataHexView(QWidget):
     def setupUi(self):
         layout = QVBoxLayout(self)
 
-        back_btn = QPushButton("← Regresar")
+        back_btn = QPushButton("← Back")
         back_btn.setObjectName("actionButton")
 
         back_btn.clicked.connect(app_signals.return_to_mft_main_view.emit)

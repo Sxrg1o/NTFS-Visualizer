@@ -1,8 +1,7 @@
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QSplitter,
-                             QTreeView, QFrame, QFormLayout, QTableWidget, QHeaderView,
-                             QScrollArea, QTableWidgetItem)
+                             QTreeView, QFrame, QFormLayout, QHeaderView,
+                             QScrollArea)
 from PyQt6.QtCore import Qt, QModelIndex
-from PyQt6.QtGui import QFont
 
 from gui.utils.signals import app_signals
 from logic.ntfs.models import MFTEntry, IndexTreeDisplayNode

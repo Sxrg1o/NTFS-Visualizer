@@ -142,14 +142,6 @@ class MFTAttributesPanel(QWidget):
         if layout_dto:
             app_signals.view_entry_structure_requested.emit(self.current_entry_data, layout_dto)
 
-    def _on_view_index_tree_clicked(self):
-        if self.current_entry_data is None: return
-
-        index_tree_dto = self.logic.get_index_tree_for_entry(self.current_entry_data.entry_number, "")
-
-        if index_tree_dto:
-            app_signals.view_index_tree_requested.emit(self.current_entry_data, index_tree_dto)
-
     def _on_view_specific_index_tree_clicked(self, index_name: str):
         if self.current_entry_data is None:
             return

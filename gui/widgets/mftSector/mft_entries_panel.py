@@ -8,7 +8,7 @@ from gui.utils.signals import app_signals
 from logic.ntfs.models import MFTEntry
 
 class MFTEntriesPanel(QWidget):
-    ENTRIES_PER_PAGE = 50
+    ENTRIES_PER_PAGE = 20
 
     @staticmethod
     def recolor_icon(icon: QIcon, color: QColor) -> QIcon:
@@ -24,7 +24,7 @@ class MFTEntriesPanel(QWidget):
         self.logic = logic_handler
         self.current_mft_data: list[MFTEntry] = []
         self.current_page = 0
-        self.total_pages = 1
+        self.page_start_indices = [0]
         self.icons = {}
 
         self.setupUi()
@@ -53,9 +53,15 @@ class MFTEntriesPanel(QWidget):
         if page_num < 0:
             return
 
-        start_entry = page_num * self.ENTRIES_PER_PAGE
-
-        new_entries, slots_checked = self.logic.get_mft_entries_paginated(start_entry, self.ENTRIES_PER_PAGE)
+        start_entry = 0
+        if page_num < len(self.page_start_indices):
+            start_entry = self.page_start_indices[page_num]
+        elif page_num == len(self.page_start_indices) and self.current_mft_data:
+            last_entry_number = self.current_mft_data[-1].entry_number
+            start_entry = last_entry_number + 1
+        else:
+            return
+        new_entries, _ = self.logic.get_mft_entries_paginated(start_entry, self.ENTRIES_PER_PAGE)
 
         if not new_entries and page_num > 0:
             self.page_input.setText(str(self.current_page + 1))
@@ -63,6 +69,10 @@ class MFTEntriesPanel(QWidget):
 
         self.current_page = page_num
         self.current_mft_data = new_entries
+
+        if self.current_page >= len(self.page_start_indices):
+            self.page_start_indices.append(start_entry)
+
         self._update_mft_table()
         self.page_input.setText(str(self.current_page + 1))
 
@@ -72,11 +82,9 @@ class MFTEntriesPanel(QWidget):
         self.prev_page_btn.setEnabled(is_not_first)
         self.prev_page_btn.setIcon(self.icons['prev_active'] if is_not_first else self.icons['prev_disabled'])
 
-        has_next_page = slots_checked == self.ENTRIES_PER_PAGE
+        has_next_page = len(new_entries) == self.ENTRIES_PER_PAGE
         self.next_page_btn.setEnabled(has_next_page)
         self.next_page_btn.setIcon(self.icons['next_active'] if has_next_page else self.icons['next_disabled'])
-        self.last_page_btn.setEnabled(has_next_page)
-        self.last_page_btn.setIcon(self.icons['last_active'] if has_next_page else self.icons['last_disabled'])
 
     def _go_to_page_from_input(self):
         try:
@@ -116,49 +124,24 @@ class MFTEntriesPanel(QWidget):
         self.icons['next_disabled'] = self.recolor_icon(icon_next, icon_color_disabled)
         self.next_page_btn = QPushButton()
 
-        icon_last = style.standardIcon(QStyle.StandardPixmap.SP_MediaSkipForward)
-        self.icons['last_active'] = self.recolor_icon(icon_last, icon_color_active)
-        self.icons['last_disabled'] = self.recolor_icon(icon_last, icon_color_disabled)
-        self.last_page_btn = QPushButton()
-
         self.first_page_btn.setIcon(self.icons['first_disabled'])
         self.prev_page_btn.setIcon(self.icons['prev_disabled'])
         self.next_page_btn.setIcon(self.icons['next_disabled'])
-        self.last_page_btn.setIcon(self.icons['last_disabled'])
 
         self.first_page_btn.clicked.connect(lambda: self.go_to_page(0))
         self.prev_page_btn.clicked.connect(lambda: self.go_to_page(self.current_page - 1))
         self.next_page_btn.clicked.connect(lambda: self.go_to_page(self.current_page + 1))
-        self.last_page_btn.clicked.connect(lambda: self.go_to_page(self.total_pages - 1))
         self.page_input.returnPressed.connect(self._go_to_page_from_input)
 
         self.page_label.hide()
-        self.last_page_btn.hide()
 
         layout.addWidget(self.first_page_btn)
         layout.addWidget(self.prev_page_btn)
         layout.addWidget(self.page_input)
         layout.addWidget(self.page_label)
         layout.addWidget(self.next_page_btn)
-        layout.addWidget(self.last_page_btn)
         layout.addStretch()
         return container
-
-    def _update_pagination_state(self, slots_checked):
-        self.page_input.setText(str(self.current_page + 1))
-        self.page_label.setText(f"/ {self.total_pages:,}")
-
-        is_not_first = self.current_page > 0
-        self.first_page_btn.setEnabled(is_not_first)
-        self.first_page_btn.setIcon(self.icons['first_active'] if is_not_first else self.icons['first_disabled'])
-        self.prev_page_btn.setEnabled(is_not_first)
-        self.prev_page_btn.setIcon(self.icons['prev_active'] if is_not_first else self.icons['prev_disabled'])
-
-        has_next_page = slots_checked == self.ENTRIES_PER_PAGE
-        self.next_page_btn.setEnabled(has_next_page)
-        self.next_page_btn.setIcon(self.icons['next_active'] if has_next_page else self.icons['next_disabled'])
-        self.last_page_btn.setEnabled(has_next_page)
-        self.last_page_btn.setIcon(self.icons['last_active'] if has_next_page else self.icons['last_disabled'])
 
     def _create_mft_table(self):
         table = QTableWidget()

@@ -91,9 +91,6 @@ class AttributeLayoutWidget(CollapsibleBlock):
         residency_text = "Resident" if is_resident else "Non-resident"
         self.set_header_text(f"{attr_type} ({residency_text})", attr_size)
 
-        has_data_runs = attr_layout.special_data and isinstance(attr_layout.special_data[0], DataRunDetail)
-        is_mappable = not is_resident and has_data_runs
-
         header_details = attr_layout.header
         self.add_detail_row("Type Code:", hex(getattr(header_details, 'type', 0)))
         self.add_detail_row("Length:", str(getattr(header_details, 'length', 'N/A')))
