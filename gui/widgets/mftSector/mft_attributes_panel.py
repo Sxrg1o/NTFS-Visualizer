@@ -108,14 +108,6 @@ class MFTAttributesPanel(QWidget):
                 if widget:
                     widget.deleteLater()
 
-    def _clear_attribute_buttons(self):
-        while self.attributes_layout.count():
-            child = self.attributes_layout.takeAt(0)
-            assert child is not None
-            widget = child.widget()
-            if widget:
-                widget.deleteLater()
-
     def _on_attribute_button_clicked(self, attr_summary: AttributeSummary):
         if self.current_entry_data is None:
             return

@@ -24,12 +24,6 @@ struct MFTEntrySummary {
     std::vector<AttributeSummary> attributes;
 };
 
-struct AttributeDataRuns {
-    uint32_t type_code;
-    uint64_t attr_id;
-    std::vector<DataRun> runs;
-};
-
 struct AttributeListEntry {
     uint32_t type;
     uint64_t mft_reference;

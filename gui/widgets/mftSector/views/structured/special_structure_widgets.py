@@ -151,24 +151,6 @@ class FreeSpaceWidget(QFrame):
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(title)
 
-class DataClusterWidget(QFrame):
-    def __init__(self, cluster_id: int, size: int, parent=None):
-        super().__init__(parent)
-        self.setObjectName("DataClusterBlock")
-        self.cluster_id = cluster_id
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-
-        id_label = QLabel(f"$DATA Cluster {cluster_id}")
-        id_label.setObjectName("blockTitle")
-
-        size_label = QLabel(f"{size} bytes")
-        size_label.setAlignment(Qt.AlignmentFlag.AlignRight)
-
-        layout.addWidget(id_label)
-        layout.addWidget(size_label)
-
 class SpecialDataPanel(QWidget):
     def __init__(self, title: str, headers: List[str], data: List[Any],
                  row_mapper_fn: Callable[[int, Any], List[str]], parent=None):

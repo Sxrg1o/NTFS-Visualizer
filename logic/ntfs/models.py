@@ -75,12 +75,6 @@ class DataRunDetail:
     is_sparse: bool
 
 @dataclass
-class AttributeRunsDetail:
-    type_code: int
-    attr_id: int
-    runs: List[DataRunDetail]
-
-@dataclass
 class AttributeListEntryDetail:
     type_name: str
     mft_reference: int

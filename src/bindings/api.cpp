@@ -133,12 +133,6 @@ PYBIND11_MODULE(bindings, m) {
         .def_readonly("cluster_count", &DataRun::cluster_count, "El número de clústeres contiguos en este run.")
         .def_readonly("is_sparse", &DataRun::is_sparse, "Indica si el run es disperso (no ocupa espacio real).");
 
-    py::class_<AttributeDataRuns>(m, "AttributeDataRun")
-        .def(py::init<>())
-        .def_readonly("type_code", &AttributeDataRuns::type_code)
-        .def_readonly("attr_id", &AttributeDataRuns::attr_id)
-        .def_readonly("runs", &AttributeDataRuns::runs);
-
     py::class_<AttributeListEntry>(m, "AttributeListEntry")
         .def(py::init<>())
         .def_readonly("type", &AttributeListEntry::type)

@@ -1,20 +1,16 @@
 from PyQt6.QtWidgets import QWidget, QToolTip
 from PyQt6.QtGui import QPainter, QColor, QMouseEvent
 from PyQt6.QtCore import Qt, pyqtSignal
-
-class ClusterStatusType:
-    FREE = 0
-    USED = 1
-    BAD = 2
+from logic.ntfs.models import ClusterStatus
 
 class ClusterMapView(QWidget):
     cluster_clicked = pyqtSignal(int)
     cluster_hovered = pyqtSignal(int)
 
     STATUS_COLORS = {
-        ClusterStatusType.FREE: QColor("#A2E691"),
-        ClusterStatusType.USED: QColor("#4FC1FF"),
-        ClusterStatusType.BAD: QColor("#E88388"),
+        ClusterStatus.FREE: QColor("#A2E691"),
+        ClusterStatus.USED: QColor("#4FC1FF"),
+        ClusterStatus.BAD: QColor("#E88388"),
     }
 
     SQUARE_SIZE = 16

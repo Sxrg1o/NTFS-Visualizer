@@ -7,8 +7,7 @@ import math
 from .cluster_map import ClusterMapView
 from .stats_panel import StatisticsPanel
 from .cluster_detail import ClusterDetailDialog
-from .cluster_map import ClusterStatusType
-from logic.ntfs.models import DataAreaInfo
+from logic.ntfs.models import DataAreaInfo, ClusterStatus
 
 class DataAreaTab(QWidget):
 
@@ -174,7 +173,7 @@ class DataAreaTab(QWidget):
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         colors = ClusterMapView.STATUS_COLORS
-        statuses = { "Used": colors[ClusterStatusType.USED], "Free": colors[ClusterStatusType.FREE], "Bad": colors[ClusterStatusType.BAD]}
+        statuses = { "Used": colors[ClusterStatus.USED], "Free": colors[ClusterStatus.FREE], "Bad": colors[ClusterStatus.BAD]}
 
         for name, color in statuses.items():
             color_box = QFrame()
