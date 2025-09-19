@@ -67,10 +67,13 @@ class MFTHeaderWidget(CollapsibleBlock):
     def __init__(self, header_data: EntryHeader, parent=None):
         super().__init__("header", parent)
         self.setObjectName("MFTHeaderBlock")
+        # Fix this (move logic and delete hardcoded value)
         size = 40
         self.set_header_text("File Record Header", size)
+        signature_bytes = header_data.signature.to_bytes(4, byteorder='little')
+        signature_string = signature_bytes.decode('ascii')
 
-        self.add_detail_row("Signature:", str(getattr(header_data, 'signature', 'N/A')))
+        self.add_detail_row("Signature:", signature_string)
         self.add_detail_row("Allocated Size:", str(getattr(header_data, 'alloc_size', 'N/A')))
         self.add_detail_row("Used Size:", str(getattr(header_data, 'used_size', 'N/A')))
         self.add_detail_row("Flags:", str(getattr(header_data, 'flags', 'N/A')))
