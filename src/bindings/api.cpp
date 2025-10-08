@@ -3,6 +3,7 @@
 
 #include "../../include/fs_analyzer/core/dispatcher.h"
 #include "../../include/fs_analyzer/core/context.h"
+#include "../../include/fs_analyzer/utils/StructReader.h"
 #include "../../include/fs_analyzer/ntfs/attrProc.h"
 #include "../../include/fs_analyzer/ntfs/bootProc.h"
 #include "../../include/fs_analyzer/ntfs/clusterProc.h"
@@ -195,7 +196,13 @@ PYBIND11_MODULE(bindings, m) {
 
                 MFTAttr* stdinf_attr = find_attribute(entry, ATTR_STDINF, 0);
                 if(stdinf_attr) {
-                    StandardInfoAttr stdinf = get_stdinf_data(context, stdinf_attr, entry.number);
+                    DataAttr data = read_data_attribute(context, stdinf_attr, 0);
+                    auto bytes = read_data_portion(context, data, 0, data.logical_size, entry.number);
+
+                    StandardInfoAttr stdinf;
+                    if (!StructReader::from_bytes_flexible(stdinf, bytes)) {
+                        std::cerr << "Error reading vector of bytes with flexible reader" << std::endl;
+                    }
                     summary.permissions_string = get_file_permissions_string(entry, stdinf);
                 } else {
                     summary.permissions_string = "N/A";
@@ -358,7 +365,36 @@ PYBIND11_MODULE(bindings, m) {
         .def_readonly("flags", &FileNameAttr::flags)
         .def_readonly("name_length", &FileNameAttr::name_length);
 
-    m.def("ntfs_parse_standard_info", &get_stdinf_data,
-            "Parsea el contenido de un atributo $STANDARD_INFORMATION.");
+    m.def("ntfs_parse_standard_info",
+        [](FileSystemContext& context, uint64_t entry_number, uint32_t attr_type, uint64_t attr_id) {
+            MFTEntry entry = read_mft_entry(context, entry_number);
+            MFTAttr* attr = find_attribute(entry, attr_type, attr_id);
+            DataAttr data_attribute_info = read_data_attribute(context, attr, entry.number);
+            std::vector<uint8_t> data = read_data_portion(context, data_attribute_info, 0, data_attribute_info.logical_size, entry.number);
+            StandardInfoAttr stdinf;
+            if (!StructReader::from_bytes_flexible(stdinf, data)) {
+                std::cerr << "Error reading vector of bytes with flexible reader" << std::endl;
+            }
+            return stdinf;
+        },
+        "Parsea el contenido de un atributo $STANDARD_INFORMATION.",
+        py::arg("context"), py::arg("entry_number"), py::arg("attr_type"), py::arg("attr_id")
+    );
+
+    m.def("ntfs_parse_file_name",
+        [](FileSystemContext& context, uint64_t entry_number, uint32_t attr_type, uint64_t attr_id) {
+            MFTEntry entry = read_mft_entry(context, entry_number);
+            MFTAttr* attr = find_attribute(entry, attr_type, attr_id);
+            DataAttr data_attribute_info = read_data_attribute(context, attr, entry.number);
+            std::vector<uint8_t> data = read_data_portion(context, data_attribute_info, 0, data_attribute_info.logical_size, entry.number);
+            FileNameAttr filename;
+            if (!StructReader::from_bytes_flexible(filename, data)) {
+                std::cerr << "Error reading vector of bytes with flexible reader" << std::endl;
+            }
+            return filename;
+        },
+        "Parsea el contenido de un atributo $FILE_NAME.",
+        py::arg("context"), py::arg("entry_number"), py::arg("attr_type"), py::arg("attr_id")
+    );
 
 }

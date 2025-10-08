@@ -11,7 +11,6 @@ MFTAttr* find_attribute(MFTEntry &, uint32_t, uint32_t);
 DataAttr read_data_attribute(FileSystemContext&, MFTAttr*, uint64_t);
 std::vector<uint8_t> read_data_portion(FileSystemContext&, const DataAttr&, uint64_t, uint64_t, uint64_t);
 std::string get_file_name(FileSystemContext&, MFTEntry&);
-StandardInfoAttr get_stdinf_data(FileSystemContext&, MFTAttr*, uint64_t);
 std::string get_attr_name(FileSystemContext&, uint32_t);
 std::string get_file_permissions_string(MFTEntry&, StandardInfoAttr);
 std::string get_attr_custom_name(FileSystemContext&, MFTAttr*, uint64_t);

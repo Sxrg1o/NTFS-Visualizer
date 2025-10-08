@@ -52,17 +52,26 @@ class MFTEntry:
 @dataclass
 class StandardInformationDetail:
     creation_time: int
-    modification_time: int
-    mft_change_time: int
-    read_time: int
-    dos_permissions: int
+    modified_time: int
+    mft_modified_time: int
+    accessed_time: int
+    dos_perms: int
+    max_version: int
+    version: int
+    security_id: int
+    owner_id: int
 
 @dataclass
 class FileNameDetail:
-    parent_entry_number: int
-    parent_sequence_number: int
-    file_name: str
-    namespace: str
+    parent_reference: int
+    creation_time: int
+    modified_time: int
+    mft_modified_time: int
+    accessed_time: int
+    alloc_size: int
+    real_size: int
+    flags: int
+    name_length: int
 
 @dataclass
 class DataDetail:

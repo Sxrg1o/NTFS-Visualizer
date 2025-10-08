@@ -239,20 +239,6 @@ std::string get_file_permissions_string(MFTEntry& entry, StandardInfoAttr stdinf
     return result.empty() ? "None" : result;
 }
 
-// Processing $STANDARD_INFORMATION attribute
-StandardInfoAttr get_stdinf_data(FileSystemContext& context, MFTAttr* attr, uint64_t entry_number) {
-    DataAttr data = read_data_attribute(context, attr, 0);
-    auto bytes = read_data_portion(context, data, 0, data.logical_size, entry_number);
-
-    StandardInfoAttr result;
-    if (!StructReader::from_bytes_flexible(result, bytes)) {
-        std::cerr << "Error reading vector of bytes with flexible reader" << std::endl;
-        return {};
-    }
-
-    return result;
-}
-
 // Get attribute custom name
 std::string get_attr_custom_name(FileSystemContext& context, MFTAttr* attr, uint64_t entry_number) {
     int name_length = attr->header.name_length;

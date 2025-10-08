@@ -4,7 +4,7 @@ from typing import List, Tuple, Optional
 from logic.ntfs.models import (BootSectorInfo, BootSectorField, DataAreaInfo,
                                 ClusterChunk, ClusterStatus, MFTEntry, AttributeSummary,
                                 MFTEntryLayoutDetail, DataRunDetail, AttributeListEntryDetail,
-                                AttributeLayoutDetail, AttributeDetail, DataDetail, IndexTreeDisplayNode)
+                                AttributeLayoutDetail, AttributeDetail, DataDetail, IndexTreeDisplayNode, StandardInformationDetail)
 
 def initialize_filesystem(file_path: str):
     try:
@@ -32,8 +32,8 @@ class NTFSHandler:
         self.context = context
         self._global_info_cache = None
         self.ATTRIBUTE_PARSERS = {
-            #0x10: self._parse_standard_info,
-            #0x30: self._parse_file_name,
+            0x10: self._parse_standard_info,
+            0x30: self._parse_file_name,
             0x80: self._parse_data,
         }
 
@@ -224,6 +224,14 @@ class NTFSHandler:
     def _parse_data(self, entry_number: int, attr_summary: AttributeSummary) -> DataDetail:
         raw_bytes = bindings.ntfs_get_raw_attribute_bytes(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
         return DataDetail(raw_bytes=raw_bytes if raw_bytes else b'')
+
+    def _parse_standard_info(self, entry_number: int, attr_summary: AttributeSummary) -> StandardInformationDetail:
+        std_inf = bindings.ntfs_parse_standard_info(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
+        return std_inf
+
+    def _parse_file_name(self, entry_number: int, attr_summary: AttributeSummary) -> StandardInformationDetail:
+        file_name = bindings.ntfs_parse_file_name(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
+        return file_name
 
     def _parse_raw_bytes(self, entry_number: int, attr_summary: AttributeSummary) -> DataDetail:
         return self._parse_data(entry_number, attr_summary)

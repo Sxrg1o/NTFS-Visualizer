@@ -73,7 +73,13 @@ void test_list_mft_entries(FileSystemContext& context, int start, int count) {
         if(stdinf_attr == nullptr)  {
             permissions = "No Permissions";
         } else {
-            StandardInfoAttr stdinf = get_stdinf_data(context, stdinf_attr, entry.number);
+            DataAttr data = read_data_attribute(context, stdinf_attr, 0);
+            auto bytes = read_data_portion(context, data, 0, data.logical_size, entry.number);
+
+            StandardInfoAttr stdinf;
+            if (!StructReader::from_bytes_flexible(stdinf, bytes)) {
+                std::cerr << "Error reading vector of bytes with flexible reader" << std::endl;
+            }
             permissions = get_file_permissions_string(entry, stdinf);
         }
 
