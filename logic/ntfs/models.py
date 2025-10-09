@@ -50,7 +50,7 @@ class MFTEntry:
     attributes: List[AttributeSummary] = field(default_factory=list)
 
 @dataclass
-class StandardInformationDetail:
+class StandardInfoAttr:
     creation_time: int
     modified_time: int
     mft_modified_time: int
@@ -62,7 +62,7 @@ class StandardInformationDetail:
     owner_id: int
 
 @dataclass
-class FileNameDetail:
+class FileNameAttr:
     parent_reference: int
     creation_time: int
     modified_time: int
@@ -120,7 +120,7 @@ class MFTEntryLayoutDetail:
     attributes: List[AttributeLayoutDetail]
     free_space_size: int
 
-AttributeDetail = Union[StandardInformationDetail, FileNameDetail, DataDetail, MFTEntryLayoutDetail]
+AttributeDetail = Union[StandardInfoAttr, FileNameAttr, DataDetail, MFTEntryLayoutDetail]
 
 @dataclass
 class IndexTreeDisplayNode:

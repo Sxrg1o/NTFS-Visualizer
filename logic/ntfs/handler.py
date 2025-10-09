@@ -4,7 +4,7 @@ from typing import List, Tuple, Optional
 from logic.ntfs.models import (BootSectorInfo, BootSectorField, DataAreaInfo,
                                 ClusterChunk, ClusterStatus, MFTEntry, AttributeSummary,
                                 MFTEntryLayoutDetail, DataRunDetail, AttributeListEntryDetail,
-                                AttributeLayoutDetail, AttributeDetail, DataDetail, IndexTreeDisplayNode, StandardInformationDetail)
+                                AttributeLayoutDetail, DataDetail, IndexTreeDisplayNode, StandardInfoAttr, FileNameAttr)
 
 def initialize_filesystem(file_path: str):
     try:
@@ -160,15 +160,31 @@ class NTFSHandler:
             print(f"Error [Logic]: No se pudo obtener el resumen de entradas MFT: {e}")
             return [], 0
 
-    def get_parsed_attribute_detail(self, entry_number: int, attr_summary: AttributeSummary) -> Optional[AttributeDetail]:
+    def get_parsed_attribute_detail(self, entry_number: int, attr_summary: AttributeSummary) -> Optional[dict]:
         parser_method = self.ATTRIBUTE_PARSERS.get(attr_summary.type_code)
 
         try:
+            raw_bytes = bindings.ntfs_get_raw_attribute_bytes(
+                self.context,
+                entry_number,
+                attr_summary.type_code,
+                attr_summary.attr_id
+            )
+            if raw_bytes is None:
+                raw_bytes = b''
+
+            parsed_content = None
             if parser_method:
-                return parser_method(entry_number, attr_summary)
+                parsed_content = parser_method(entry_number, attr_summary)
             else:
                 print(f"Warning: No specific parser for attribute type {attr_summary.type_name}. Falling back to raw bytes.")
-                return self._parse_raw_bytes(entry_number, attr_summary)
+                parsed_content = raw_bytes
+
+            return {
+                'content': parsed_content,
+                'raw_data': raw_bytes
+            }
+
         except Exception as e:
             print(f"Error [Logic]: No se pudo parsear el atributo {attr_summary.type_name}: {e}")
             return None
@@ -225,13 +241,35 @@ class NTFSHandler:
         raw_bytes = bindings.ntfs_get_raw_attribute_bytes(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
         return DataDetail(raw_bytes=raw_bytes if raw_bytes else b'')
 
-    def _parse_standard_info(self, entry_number: int, attr_summary: AttributeSummary) -> StandardInformationDetail:
-        std_inf = bindings.ntfs_parse_standard_info(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
-        return std_inf
+    def _parse_standard_info(self, entry_number: int, attr_summary: AttributeSummary) -> StandardInfoAttr:
+        binding_obj = bindings.ntfs_parse_standard_info(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
 
-    def _parse_file_name(self, entry_number: int, attr_summary: AttributeSummary) -> StandardInformationDetail:
-        file_name = bindings.ntfs_parse_file_name(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
-        return file_name
+        return StandardInfoAttr(
+            creation_time=binding_obj.creation_time,
+            modified_time=binding_obj.modified_time,
+            mft_modified_time=binding_obj.mft_modified_time,
+            accessed_time=binding_obj.accessed_time,
+            dos_perms=binding_obj.dos_perms,
+            max_version=binding_obj.max_version,
+            version=binding_obj.version,
+            security_id=binding_obj.security_id,
+            owner_id=binding_obj.owner_id
+        )
+
+    def _parse_file_name(self, entry_number: int, attr_summary: AttributeSummary) -> FileNameAttr:
+        binding_obj = bindings.ntfs_parse_file_name(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
+
+        return FileNameAttr(
+            parent_reference=binding_obj.parent_reference,
+            creation_time=binding_obj.creation_time,
+            modified_time=binding_obj.modified_time,
+            mft_modified_time=binding_obj.mft_modified_time,
+            accessed_time=binding_obj.accessed_time,
+            alloc_size=binding_obj.alloc_size,
+            real_size=binding_obj.real_size,
+            flags=binding_obj.flags,
+            name_length=binding_obj.name_length
+        )
 
     def _parse_raw_bytes(self, entry_number: int, attr_summary: AttributeSummary) -> DataDetail:
         return self._parse_data(entry_number, attr_summary)

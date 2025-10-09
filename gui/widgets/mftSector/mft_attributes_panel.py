@@ -2,7 +2,7 @@ from PyQt6.QtWidgets import QWidget, QVBoxLayout, QFrame, QLabel, QPushButton, Q
 from PyQt6.QtCore import Qt
 
 from gui.utils.signals import app_signals
-from logic.ntfs.models import MFTEntry, AttributeSummary, DataDetail
+from logic.ntfs.models import MFTEntry, AttributeSummary
 
 class MFTAttributesPanel(QWidget):
 
@@ -121,10 +121,7 @@ class MFTAttributesPanel(QWidget):
             print(f"Error: No se pudieron cargar los detalles para {attr_summary.type_name}")
             return
 
-        if isinstance(attribute_detail, DataDetail):
-            app_signals.view_mft_data_hex_requested.emit(self.current_entry_data, attribute_detail)
-        else:
-            app_signals.view_mft_attribute_detail_requested.emit(self.current_entry_data, attribute_detail)
+        app_signals.view_mft_attribute_detail_requested.emit(self.current_entry_data, attribute_detail)
 
     def _on_view_entry_structure_clicked(self):
         if self.current_entry_data is None: return
