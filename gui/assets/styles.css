@@ -482,19 +482,55 @@ QTreeView::branch {
 }
 
 #viewTitle {
-    font-size: 16px;
-    font-weight: bold;
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 2px;
 }
+
 #viewSubtitle {
-    font-size: 12px;
-    color: #888;
+    font-size: 13px;
+    color: #a0a0a0;
+    margin-bottom: 15px;
 }
+
+#sectionCard {
+    background-color: #252526;
+    border: 1px solid #3c3c3c;
+    border-radius: 6px;
+    padding: 15px;
+}
+
 #sectionTitle {
-    font-size: 14px;
+    font-size: 15px;
     font-weight: bold;
-    margin-top: 10px;
+    color: #d4d4d4;
+    margin-bottom: 5px;
 }
+
 #gridHeader {
     font-weight: bold;
-    color: #555;
+    color: #a0a0a0;
+    font-size: 11px;
+    text-transform: uppercase;
+}
+
+#gridSeparator {
+    border: 1px solid #3c3c3c;
+}
+
+#descriptionLabel {
+    color: #888888;
+    font-style: italic;
+}
+
+#valueLabel {
+    font-family: "Menlo", "Consolas", "Courier New", monospace;
+    color: #e5c07b;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+#sectionCard QLabel {
+    background-color: transparent;
+    font-size: 13px;
 }
