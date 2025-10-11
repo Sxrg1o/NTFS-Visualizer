@@ -1,4 +1,4 @@
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QFrame, QFormLayout, QTableWidgetItem, QTableWidget, QHeaderView
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QFrame, QFormLayout, QTableWidgetItem, QTableWidget, QHeaderView, QSizePolicy
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QCursor
 from logic.ntfs.models import AttributeLayoutDetail, DataRunDetail, AttributeListEntryDetail, EntryHeader
@@ -160,32 +160,47 @@ class SpecialDataPanel(QWidget):
         super().__init__(parent)
         self.setObjectName("SpecialDataPanel")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(15, 10, 15, 10)
+        layout.setContentsMargins(0, 0, 0, 0)
 
         title_label = QLabel(title)
         title_label.setObjectName("blockTitle")
 
         self.table = QTableWidget()
+        self.table.setObjectName("specialDataTable")
         self.table.setColumnCount(len(headers))
         self.table.setHorizontalHeaderLabels(headers)
         verticalHeader = self.table.verticalHeader()
         horizontalHeader = self.table.horizontalHeader()
         if verticalHeader:
-            verticalHeader.setVisible(False)
+            verticalHeader.setVisible(True)
             self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         if horizontalHeader:
-            horizontalHeader.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+            horizontalHeader.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+
+            horizontalHeader.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+            horizontalHeader.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+            horizontalHeader.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
 
         self.table.setRowCount(len(data))
         for i, item in enumerate(data):
             row_data = row_mapper_fn(i, item)
             for j, cell_text in enumerate(row_data):
-                self.table.setItem(i, j, QTableWidgetItem(cell_text))
+                table_item = QTableWidgetItem(cell_text)
+                table_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                self.table.setItem(i, j, table_item)
+
+        header_height = horizontalHeader.height() if horizontalHeader else 0
+        content_height = sum(self.table.rowHeight(i) for i in range(len(data)))
+        total_needed_height = content_height + header_height + 20
+
+        row_sample_height = self.table.rowHeight(0) if len(data) > 0 else 70
+        max_height = (20 * row_sample_height) + header_height
+
+        self.table.setMaximumHeight(min(total_needed_height, max_height))
+        self.table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
 
         layout.addWidget(title_label)
         layout.addWidget(self.table)
-
-# Helpers
 
 def _map_datarun_to_row(index: int, run: DataRunDetail) -> List[str]:
     return [
