@@ -167,7 +167,11 @@ PYBIND11_MODULE(bindings, m) {
         .def_readonly("attr_id", &AttributeSummary::attr_id)
         .def_readonly("is_non_resident", &AttributeSummary::is_non_resident)
         .def_readonly("type_name", &AttributeSummary::type_name)
-        .def_readonly("custom_name", &AttributeSummary::custom_name);
+        .def_readonly("length", &AttributeSummary::length)
+        .def_readonly("name_length", &AttributeSummary::name_length)
+        .def_readonly("flags", &AttributeSummary::flags)
+        .def_readonly("custom_name", &AttributeSummary::custom_name)
+    ;
 
     py::class_<MFTEntrySummary>(m, "MFTEntrySummary")
         .def_readonly("entry_number", &MFTEntrySummary::entry_number)
@@ -214,6 +218,9 @@ PYBIND11_MODULE(bindings, m) {
                         attr.header.attr_id,
                         static_cast<bool>(attr.header.resident_flag),
                         get_attr_name(context, attr.header.type),
+                        attr.header.length,
+                        attr.header.name_length,
+                        attr.header.flags,
                         get_attr_custom_name(context, &attr, entry.number)
                     });
                 }

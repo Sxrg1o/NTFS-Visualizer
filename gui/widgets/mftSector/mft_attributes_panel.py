@@ -75,6 +75,8 @@ class MFTAttributesPanel(QWidget):
                 )
                 self.index_actions_layout.addWidget(index_button)
                 continue
+            if "INDEX_ALLOCATION" in attr_summary.type_name.upper():
+                continue
 
             attr_text = f"{attr_summary.type_name}"
             if attr_summary.custom_name:

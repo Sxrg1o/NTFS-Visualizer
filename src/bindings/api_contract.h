@@ -13,6 +13,9 @@ struct AttributeSummary {
     uint16_t attr_id;
     bool is_non_resident;
     std::string type_name;
+    uint32_t length;
+    uint8_t name_length;
+    uint16_t flags;
     std::string custom_name;
 };
 

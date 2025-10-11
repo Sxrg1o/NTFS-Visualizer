@@ -40,6 +40,9 @@ class AttributeSummary:
     type_code: int
     attr_id: int
     is_non_resident: bool
+    length: int
+    name_length: int
+    flags: int
     custom_name: str = ""
 
 @dataclass
@@ -72,10 +75,6 @@ class FileNameAttr:
     real_size: int
     flags: int
     name_length: int
-
-@dataclass
-class DataDetail:
-    raw_bytes: bytes
 
 @dataclass
 class DataRunDetail:
@@ -120,7 +119,14 @@ class MFTEntryLayoutDetail:
     attributes: List[AttributeLayoutDetail]
     free_space_size: int
 
-AttributeDetail = Union[StandardInfoAttr, FileNameAttr, DataDetail, MFTEntryLayoutDetail]
+@dataclass
+class UnparsedAttribute:
+    raw_bytes: bytes
+
+@dataclass
+class AttributeDetail:
+    summary: AttributeSummary
+    attr: Union[StandardInfoAttr, FileNameAttr, UnparsedAttribute]
 
 @dataclass
 class IndexTreeDisplayNode:

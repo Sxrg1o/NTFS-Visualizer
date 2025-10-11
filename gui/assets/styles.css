@@ -480,3 +480,21 @@ QTreeView::item:selected {
 QTreeView::branch {
     background-color: transparent;
 }
+
+#viewTitle {
+    font-size: 16px;
+    font-weight: bold;
+}
+#viewSubtitle {
+    font-size: 12px;
+    color: #888;
+}
+#sectionTitle {
+    font-size: 14px;
+    font-weight: bold;
+    margin-top: 10px;
+}
+#gridHeader {
+    font-weight: bold;
+    color: #555;
+}

@@ -4,7 +4,8 @@ from typing import List, Tuple, Optional
 from logic.ntfs.models import (BootSectorInfo, BootSectorField, DataAreaInfo,
                                 ClusterChunk, ClusterStatus, MFTEntry, AttributeSummary,
                                 MFTEntryLayoutDetail, DataRunDetail, AttributeListEntryDetail,
-                                AttributeLayoutDetail, DataDetail, IndexTreeDisplayNode, StandardInfoAttr, FileNameAttr)
+                                AttributeLayoutDetail, IndexTreeDisplayNode,
+                                StandardInfoAttr, FileNameAttr, AttributeDetail, UnparsedAttribute)
 
 def initialize_filesystem(file_path: str):
     try:
@@ -34,7 +35,6 @@ class NTFSHandler:
         self.ATTRIBUTE_PARSERS = {
             0x10: self._parse_standard_info,
             0x30: self._parse_file_name,
-            0x80: self._parse_data,
         }
 
     def get_boot_sector_info(self) -> BootSectorInfo | None:
@@ -151,6 +151,9 @@ class NTFSHandler:
                         attr_id=attr_summary_cpp.attr_id,
                         is_non_resident=attr_summary_cpp.is_non_resident,
                         type_name=attr_summary_cpp.type_name,
+                        length=attr_summary_cpp.length,
+                        name_length=attr_summary_cpp.name_length,
+                        flags=attr_summary_cpp.flags,
                         custom_name=attr_summary_cpp.custom_name
                     ))
                 entries_dto.append(entry_dto)
@@ -177,8 +180,11 @@ class NTFSHandler:
             if parser_method:
                 parsed_content = parser_method(entry_number, attr_summary)
             else:
-                print(f"Warning: No specific parser for attribute type {attr_summary.type_name}. Falling back to raw bytes.")
-                parsed_content = raw_bytes
+                unparsed_data = UnparsedAttribute(raw_bytes=raw_bytes if raw_bytes else b'')
+                parsed_content = AttributeDetail(
+                    summary=attr_summary,
+                    attr=unparsed_data
+                )
 
             return {
                 'content': parsed_content,
@@ -237,14 +243,10 @@ class NTFSHandler:
             print(f"Error [Logic]: No se pudo obtener los bytes del atributo: {e}")
             return None
 
-    def _parse_data(self, entry_number: int, attr_summary: AttributeSummary) -> DataDetail:
-        raw_bytes = bindings.ntfs_get_raw_attribute_bytes(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
-        return DataDetail(raw_bytes=raw_bytes if raw_bytes else b'')
-
-    def _parse_standard_info(self, entry_number: int, attr_summary: AttributeSummary) -> StandardInfoAttr:
+    def _parse_standard_info(self, entry_number: int, attr_summary: AttributeSummary) -> AttributeDetail:
         binding_obj = bindings.ntfs_parse_standard_info(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
 
-        return StandardInfoAttr(
+        stdinf = StandardInfoAttr(
             creation_time=binding_obj.creation_time,
             modified_time=binding_obj.modified_time,
             mft_modified_time=binding_obj.mft_modified_time,
@@ -256,10 +258,15 @@ class NTFSHandler:
             owner_id=binding_obj.owner_id
         )
 
-    def _parse_file_name(self, entry_number: int, attr_summary: AttributeSummary) -> FileNameAttr:
+        return AttributeDetail(
+            summary = attr_summary,
+            attr = stdinf
+        )
+
+    def _parse_file_name(self, entry_number: int, attr_summary: AttributeSummary) -> AttributeDetail:
         binding_obj = bindings.ntfs_parse_file_name(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
 
-        return FileNameAttr(
+        filename = FileNameAttr(
             parent_reference=binding_obj.parent_reference,
             creation_time=binding_obj.creation_time,
             modified_time=binding_obj.modified_time,
@@ -271,8 +278,10 @@ class NTFSHandler:
             name_length=binding_obj.name_length
         )
 
-    def _parse_raw_bytes(self, entry_number: int, attr_summary: AttributeSummary) -> DataDetail:
-        return self._parse_data(entry_number, attr_summary)
+        return AttributeDetail(
+            summary = attr_summary,
+            attr = filename
+        )
 
     def get_index_tree_for_entry(self, entry_number: int, name: str) -> IndexTreeDisplayNode | None:
         try:
