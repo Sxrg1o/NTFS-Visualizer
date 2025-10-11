@@ -348,29 +348,13 @@ PYBIND11_MODULE(bindings, m) {
 
     // Attribute specific
 
-    py::class_<StandardInfoAttr>(m, "StandardInfoAttr")
+    py::class_<AttributeField>(m, "AttributeField")
         .def(py::init<>())
-        .def_readonly("creation_time", &StandardInfoAttr::creation_time)
-        .def_readonly("modified_time", &StandardInfoAttr::modified_time)
-        .def_readonly("mft_modified_time", &StandardInfoAttr::mft_modified_time)
-        .def_readonly("accessed_time", &StandardInfoAttr::accessed_time)
-        .def_readonly("dos_perms", &StandardInfoAttr::dos_perms)
-        .def_readonly("max_version", &StandardInfoAttr::max_version)
-        .def_readonly("version", &StandardInfoAttr::version)
-        .def_readonly("security_id", &StandardInfoAttr::security_id)
-        .def_readonly("owner_id", &StandardInfoAttr::owner_id);
-
-    py::class_<FileNameAttr>(m, "FileNameAttr")
-        .def(py::init<>())
-        .def_readonly("parent_reference", &FileNameAttr::parent_reference)
-        .def_readonly("creation_time", &FileNameAttr::creation_time)
-        .def_readonly("modified_time", &FileNameAttr::modified_time)
-        .def_readonly("mft_modified_time", &FileNameAttr::mft_modified_time)
-        .def_readonly("accessed_time", &FileNameAttr::accessed_time)
-        .def_readonly("alloc_size", &FileNameAttr::alloc_size)
-        .def_readonly("real_size", &FileNameAttr::real_size)
-        .def_readonly("flags", &FileNameAttr::flags)
-        .def_readonly("name_length", &FileNameAttr::name_length);
+        .def_readonly("name", &AttributeField::name)
+        .def_readonly("value", &AttributeField::value)
+        .def_readonly("offset", &AttributeField::offset)
+        .def_readonly("size", &AttributeField::size)
+        .def_readonly("description", &AttributeField::description);
 
     m.def("ntfs_parse_standard_info",
         [](FileSystemContext& context, uint64_t entry_number, uint32_t attr_type, uint64_t attr_id) {
@@ -378,11 +362,40 @@ PYBIND11_MODULE(bindings, m) {
             MFTAttr* attr = find_attribute(entry, attr_type, attr_id);
             DataAttr data_attribute_info = read_data_attribute(context, attr, entry.number);
             std::vector<uint8_t> data = read_data_portion(context, data_attribute_info, 0, data_attribute_info.logical_size, entry.number);
+            std::vector<AttributeField> fields;
+            uint32_t current_offset = 0;
             StandardInfoAttr stdinf;
             if (!StructReader::from_bytes_flexible(stdinf, data)) {
                 std::cerr << "Error reading vector of bytes with flexible reader" << std::endl;
             }
-            return stdinf;
+            fields.push_back({"creation_time", stdinf.creation_time, current_offset, sizeof(stdinf.creation_time), "Creation timestamp"});
+            current_offset += sizeof(stdinf.creation_time);
+
+            fields.push_back({"modified_time", stdinf.modified_time, current_offset, sizeof(stdinf.modified_time), "Last modification timestamp"});
+            current_offset += sizeof(stdinf.modified_time);
+
+            fields.push_back({"mft_modified_time", stdinf.mft_modified_time, current_offset, sizeof(stdinf.mft_modified_time), "MFT entry modification timestamp"});
+            current_offset += sizeof(stdinf.mft_modified_time);
+
+            fields.push_back({"accessed_time", stdinf.accessed_time, current_offset, sizeof(stdinf.accessed_time), "Last access timestamp"});
+            current_offset += sizeof(stdinf.accessed_time);
+
+            fields.push_back({"dos_perms", stdinf.dos_perms, current_offset, sizeof(stdinf.dos_perms), "DOS file permissions"});
+            current_offset += sizeof(stdinf.dos_perms);
+
+            fields.push_back({"max_version", stdinf.max_version, current_offset, sizeof(stdinf.max_version), "Maximum version number"});
+            current_offset += sizeof(stdinf.max_version);
+
+            fields.push_back({"version", stdinf.version, current_offset, sizeof(stdinf.version), "Current version number"});
+            current_offset += sizeof(stdinf.version);
+
+            fields.push_back({"owner_id", stdinf.owner_id, current_offset, sizeof(stdinf.owner_id), "Owner ID"});
+            current_offset += sizeof(stdinf.owner_id);
+
+            fields.push_back({"security_id", stdinf.security_id, current_offset, sizeof(stdinf.security_id), "Security ID"});
+            current_offset += sizeof(stdinf.security_id);
+
+            return fields;
         },
         "Parsea el contenido de un atributo $STANDARD_INFORMATION.",
         py::arg("context"), py::arg("entry_number"), py::arg("attr_type"), py::arg("attr_id")
@@ -398,7 +411,38 @@ PYBIND11_MODULE(bindings, m) {
             if (!StructReader::from_bytes_flexible(filename, data)) {
                 std::cerr << "Error reading vector of bytes with flexible reader" << std::endl;
             }
-            return filename;
+            std::vector<AttributeField> fields;
+            uint32_t current_offset = 0;
+
+            fields.push_back({"parent_reference", std::string(std::to_string(*reinterpret_cast<uint64_t*>(filename.parent_reference))),
+                current_offset, sizeof(filename.parent_reference) + sizeof(filename.seq_number), "Parent directory reference"});
+            current_offset += sizeof(filename.parent_reference) + sizeof(filename.seq_number);
+
+            fields.push_back({"creation_time", filename.creation_time, current_offset, sizeof(filename.creation_time), "Creation timestamp"});
+            current_offset += sizeof(filename.creation_time);
+
+            fields.push_back({"modified_time", filename.modified_time, current_offset, sizeof(filename.modified_time), "Last modification timestamp"});
+            current_offset += sizeof(filename.modified_time);
+
+            fields.push_back({"mft_modified_time", filename.mft_modified_time, current_offset, sizeof(filename.mft_modified_time), "MFT entry modification timestamp"});
+            current_offset += sizeof(filename.mft_modified_time);
+
+            fields.push_back({"accessed_time", filename.accessed_time, current_offset, sizeof(filename.accessed_time), "Last access timestamp"});
+            current_offset += sizeof(filename.accessed_time);
+
+            fields.push_back({"alloc_size", filename.alloc_size, current_offset, sizeof(filename.alloc_size), "Allocated size"});
+            current_offset += sizeof(filename.alloc_size);
+
+            fields.push_back({"real_size", filename.real_size, current_offset, sizeof(filename.real_size), "Real size"});
+            current_offset += sizeof(filename.real_size);
+
+            fields.push_back({"flags", filename.flags, current_offset, sizeof(filename.flags), "File flags"});
+            current_offset += sizeof(filename.flags);
+
+            fields.push_back({"name_length", static_cast<uint64_t>(filename.name_length), current_offset, sizeof(filename.name_length), "Filename length"});
+            current_offset += sizeof(filename.name_length);
+
+            return fields;
         },
         "Parsea el contenido de un atributo $FILE_NAME.",
         py::arg("context"), py::arg("entry_number"), py::arg("attr_type"), py::arg("attr_id")

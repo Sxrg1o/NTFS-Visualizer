@@ -48,3 +48,13 @@ struct MFTEntryLayout {
     std::vector<AttributeLayout> attributes;
     uint64_t free_space_size;
 };
+
+using AttrValue = std::variant<uint64_t, uint32_t, uint16_t, uint8_t, std::string>;
+
+struct AttributeField {
+    std::string name;
+    AttrValue value;
+    uint32_t offset;
+    uint32_t size;
+    std::string description;
+};

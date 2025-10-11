@@ -257,6 +257,34 @@ QHeaderView::section {
     font-size: 14px;
 }
 
+QTableWidget#contentTableView {
+    background-color: #252526;
+    border: none;
+    gridline-color: #3c3c3c;
+    font-size: 13px;
+}
+
+QTableWidget#contentTableView QHeaderView::section {
+    background-color: #252526;
+    color: #a0a0a0;
+    font-weight: bold;
+    font-size: 11px;
+    text-transform: uppercase;
+    border: none;
+    border-bottom: 1px solid #3c3c3c;
+    padding: 6px;
+}
+
+QTableWidget#contentTableView::item {
+    border-bottom: 1px solid #3c3c3c;
+    padding: 8px;
+}
+
+QTableWidget#hexTableView::item:selected {
+    background-color: #fff59d;
+    color: #000000;
+}
+
 QLineEdit {
     background-color: #3c3c3c;
     border: 1px solid #555555;

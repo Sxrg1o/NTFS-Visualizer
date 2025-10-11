@@ -246,17 +246,7 @@ class NTFSHandler:
     def _parse_standard_info(self, entry_number: int, attr_summary: AttributeSummary) -> AttributeDetail:
         binding_obj = bindings.ntfs_parse_standard_info(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
 
-        stdinf = StandardInfoAttr(
-            creation_time=binding_obj.creation_time,
-            modified_time=binding_obj.modified_time,
-            mft_modified_time=binding_obj.mft_modified_time,
-            accessed_time=binding_obj.accessed_time,
-            dos_perms=binding_obj.dos_perms,
-            max_version=binding_obj.max_version,
-            version=binding_obj.version,
-            security_id=binding_obj.security_id,
-            owner_id=binding_obj.owner_id
-        )
+        stdinf = StandardInfoAttr(fields=binding_obj)
 
         return AttributeDetail(
             summary = attr_summary,
@@ -266,17 +256,7 @@ class NTFSHandler:
     def _parse_file_name(self, entry_number: int, attr_summary: AttributeSummary) -> AttributeDetail:
         binding_obj = bindings.ntfs_parse_file_name(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
 
-        filename = FileNameAttr(
-            parent_reference=binding_obj.parent_reference,
-            creation_time=binding_obj.creation_time,
-            modified_time=binding_obj.modified_time,
-            mft_modified_time=binding_obj.mft_modified_time,
-            accessed_time=binding_obj.accessed_time,
-            alloc_size=binding_obj.alloc_size,
-            real_size=binding_obj.real_size,
-            flags=binding_obj.flags,
-            name_length=binding_obj.name_length
-        )
+        filename = FileNameAttr(fields=binding_obj)
 
         return AttributeDetail(
             summary = attr_summary,

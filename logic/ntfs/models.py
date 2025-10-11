@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import List, Union, Optional
+from typing import List, Union, Optional, Any
 from enum import IntEnum
 
 @dataclass
@@ -53,28 +53,20 @@ class MFTEntry:
     attributes: List[AttributeSummary] = field(default_factory=list)
 
 @dataclass
+class AttributeField:
+    name: str
+    value: Any
+    offset: int
+    size: int
+    description: str
+
+@dataclass
 class StandardInfoAttr:
-    creation_time: int
-    modified_time: int
-    mft_modified_time: int
-    accessed_time: int
-    dos_perms: int
-    max_version: int
-    version: int
-    security_id: int
-    owner_id: int
+    fields: List[AttributeField]
 
 @dataclass
 class FileNameAttr:
-    parent_reference: int
-    creation_time: int
-    modified_time: int
-    mft_modified_time: int
-    accessed_time: int
-    alloc_size: int
-    real_size: int
-    flags: int
-    name_length: int
+    fields: List[AttributeField]
 
 @dataclass
 class DataRunDetail:
