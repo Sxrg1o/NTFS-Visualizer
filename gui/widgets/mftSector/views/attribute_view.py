@@ -1,6 +1,5 @@
-import typing
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QLabel, QStackedWidget,
-                               QPushButton, QHBoxLayout, QSpacerItem, QSizePolicy, QGridLayout, QFrame)
+                             QPushButton, QHBoxLayout, QSpacerItem, QSizePolicy, QGridLayout, QFrame)
 from PyQt6.QtCore import Qt
 from datetime import datetime, timedelta
 
@@ -15,16 +14,20 @@ class ValueLabel(QLabel):
         self.setObjectName("valueLabel")
         self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
-class StructuredAttributeView(QWidget):
+class StructuredAttributeView(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setupUi()
+
+    def setupUi(self):
+        self.setObjectName("structuredAttributeView")
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(10, 10, 10, 10)
-        self._layout.setSpacing(20)
+        self._layout.setSpacing(15)
         self._layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.setLayout(self._layout)
 
-    def update_view(self, content: AttributeDetail | None, entry_data: MFTEntry | None):
+    def update_view(self, content: AttributeDetail | None, entry_data: MFTEntry | None) -> bool:
         while self._layout.count():
             child = self._layout.takeAt(0)
             if child:
@@ -69,7 +72,8 @@ class StructuredAttributeView(QWidget):
     def _build_main_header(self, summary: AttributeSummary, entry: MFTEntry):
         header_widget = QWidget()
         header_layout = QVBoxLayout(header_widget)
-        header_layout.setContentsMargins(0,0,0,0)
+        header_layout.setContentsMargins(10,10,10,10)
+        header_widget.setObjectName("attrHeaderCard")
 
         title_label = QLabel(f"Attribute: {summary.type_name}")
         title_label.setObjectName("viewTitle")
@@ -104,19 +108,21 @@ class StructuredAttributeView(QWidget):
     def _build_attribute_header(self, summary: AttributeSummary):
         grid = self._create_section_card("Attribute Header Information")
 
-        grid.addWidget(QLabel("Type Code:"), 0, 0)
+        fields = {
+            (0, 0): "Type Code:",
+            (0, 2): "Resident:",
+            (1, 0): "Length:",
+            (1, 2): "Name Length:",
+            (2, 0): "Flags:"
+        }
+
+        for pos, text in fields.items():
+            grid.addWidget(QLabel(text), pos[0], pos[1])
+
         grid.addWidget(ValueLabel(f"0x{summary.type_code:02X} ({summary.type_name})"), 0, 1)
-
-        grid.addWidget(QLabel("Resident:"), 0, 2)
         grid.addWidget(ValueLabel("Yes" if not summary.is_non_resident else "No"), 0, 3)
-
-        grid.addWidget(QLabel("Length:"), 1, 0)
         grid.addWidget(ValueLabel(self._format_bytes(summary.length)), 1, 1)
-
-        grid.addWidget(QLabel("Name Length:"), 1, 2)
         grid.addWidget(ValueLabel(self._format_bytes(summary.name_length)), 1, 3)
-
-        grid.addWidget(QLabel("Flags:"), 2, 0)
         grid.addWidget(ValueLabel(f"0x{summary.flags:02X}"), 2, 1)
 
     def _render_filename(self, data: FileNameAttr):
@@ -155,12 +161,15 @@ class StructuredAttributeView(QWidget):
 
     def _render_standard_information(self, data: StandardInfoAttr):
         grid = self._create_section_card("Attribute Content ($STANDARD_INFORMATION)")
-        grid.addWidget(QLabel("Renderer not fully implemented in this example."), 0, 0, 1, 3)
+        grid.addWidget(QLabel("Renderer not fully implemented in this example."), 0, 0, 1, 2)
 
 class AttributeView(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._attribute_raw_data = None
+        self.setupUi()
+
+    def setupUi(self):
+        self.setObjectName("attributeView")
 
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(10, 10, 10, 10)
@@ -183,7 +192,6 @@ class AttributeView(QWidget):
         self.view_stack = QStackedWidget(self)
         self.structured_view = StructuredAttributeView(self)
         self.hex_view = HexView(self)
-
         self.view_stack.addWidget(self.structured_view)
         self.view_stack.addWidget(self.hex_view)
 
@@ -192,32 +200,33 @@ class AttributeView(QWidget):
         self.setLayout(main_layout)
 
     def load_data(self, entry_data: MFTEntry, attribute_data: dict):
-        parsed_content = attribute_data['content']
-        raw_data = attribute_data['raw_data']
+        parsed_content = attribute_data.get('content')
+        raw_data = attribute_data.get('raw_data', b'')
 
         has_structured_view = self.structured_view.update_view(parsed_content, entry_data)
         self.hex_view.set_data(raw_data, {})
 
+        self.toggle_view_button.setEnabled(has_structured_view)
         if has_structured_view:
-            self.view_stack.setCurrentIndex(0)
+            self.view_stack.setCurrentWidget(self.structured_view)
             self.toggle_view_button.setChecked(False)
             self.toggle_view_button.setText("View Raw")
-            self.toggle_view_button.setEnabled(True)
         else:
-            self.view_stack.setCurrentIndex(1)
+            self.view_stack.setCurrentWidget(self.hex_view)
             self.toggle_view_button.setChecked(True)
             self.toggle_view_button.setText("View Raw")
-            self.toggle_view_button.setEnabled(False)
 
     def toggle_view(self):
         if self.toggle_view_button.isChecked():
-            self.view_stack.setCurrentIndex(1)
+            self.view_stack.setCurrentWidget(self.hex_view)
             self.toggle_view_button.setText("View Structured")
         else:
-            self.view_stack.setCurrentIndex(0)
+            self.view_stack.setCurrentWidget(self.structured_view)
             self.toggle_view_button.setText("View Raw")
 
     def clear_views(self):
         self.structured_view.update_view(None, None)
         self.hex_view.set_data(b'', {})
         self.toggle_view_button.setEnabled(False)
+        self.toggle_view_button.setChecked(False)
+        self.toggle_view_button.setText("View Raw")

@@ -7,7 +7,7 @@ from gui.widgets.mftSector.views.attribute_view import AttributeView
 from gui.widgets.mftSector.views.index.index_view import IndexTreeView
 
 from gui.utils.signals import app_signals
-from logic.ntfs.models import MFTEntry, AttributeDetail, MFTEntryLayoutDetail, IndexTreeDisplayNode
+from logic.ntfs.models import MFTEntry, MFTEntryLayoutDetail, IndexTreeDisplayNode
 
 class MFTTab(QWidget):
     def __init__(self, logic_handler):
