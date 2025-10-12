@@ -70,12 +70,6 @@ public:
         std::memset(&struct_obj, 0, sizeof(T));
         size_t bytes_to_copy = std::min(bytes.size(), sizeof(T));
 
-        if (bytes.size() > sizeof(T)) {
-            std::cerr << "Warning: Input data is larger than the struct. "
-                        << "Read: " << bytes.size() << ", Struct: " << sizeof(T)
-                        << ". Data will be truncated." << std::endl;
-        }
-
         std::memcpy(&struct_obj, bytes.data(), bytes_to_copy);
         return true;
     }

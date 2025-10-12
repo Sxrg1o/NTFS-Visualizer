@@ -161,8 +161,8 @@ class StructuredAttributeView(QFrame):
 
         for row, field in enumerate(data.fields):
             value_str = str(field.value)
-            if "time" in field.name.lower(): value_str = self._format_windows_timestamp(field.value)
-            elif "size" in field.name.lower(): value_str = self._format_bytes(field.value)
+            if "time" in field.name.lower(): value_str = self._format_windows_timestamp(int(field.value))
+            elif "size" in field.name.lower(): value_str = self._format_bytes(int(field.value))
             elif "flags" in field.name.lower() or "perms" in field.name.lower(): value_str = f"0x{field.value:04X}"
 
             name_item = QTableWidgetItem(field.name)
@@ -232,8 +232,11 @@ class AttributeView(QWidget):
         parsed_content = attribute_data.get('content')
         raw_data = attribute_data.get('raw_data', b'')
 
+        color_map = self._create_color_map(parsed_content)
+
         has_structured_view = self.structured_view.update_view(parsed_content, entry_data)
-        self.hex_view.set_data(raw_data, {})
+
+        self.hex_view.set_data(raw_data, color_map)
 
         self.toggle_view_button.setEnabled(has_structured_view)
         if has_structured_view:
@@ -265,3 +268,22 @@ class AttributeView(QWidget):
         self.view_stack.setCurrentWidget(self.hex_view)
         self.toggle_view_button.setChecked(True)
         self.toggle_view_button.setText("View Structured")
+
+    def _create_color_map(self, content: AttributeDetail | None) -> dict:
+        if not content or not hasattr(content.attr, 'fields'):
+            return {}
+
+        color_map = {}
+        available_colors = [key for key in HexView.COLOR_PALETTE if key.startswith('color_')]
+        num_colors = len(available_colors)
+
+        if num_colors == 0:
+            return {}
+
+        if not isinstance(content.attr, UnparsedAttribute):
+            for i, field in enumerate(content.attr.fields):
+                color_key = available_colors[i % num_colors]
+                for byte_pos in range(field.offset, field.offset + field.size):
+                    color_map[byte_pos] = color_key
+
+        return color_map
