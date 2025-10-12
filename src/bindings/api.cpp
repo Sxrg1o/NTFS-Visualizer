@@ -26,7 +26,7 @@ PYBIND11_MODULE(bindings, m) {
         .value("FS_UNKNOWN", FSType::FS_UNKNOWN)
         .export_values();
 
-    py::class_<FileSystemContext>(m, "FileSystemContext");
+    py::class_<FileSystemContext> context_class(m, "FileSystemContext");
 
     m.def("create_context", &create_context,
               py::return_value_policy::take_ownership,

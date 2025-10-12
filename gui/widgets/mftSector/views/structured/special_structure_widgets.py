@@ -1,7 +1,7 @@
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QFrame, QFormLayout, QTableWidgetItem, QTableWidget, QHeaderView, QSizePolicy
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QCursor
-from logic.ntfs.models import AttributeLayoutDetail, DataRunDetail, AttributeListEntryDetail, EntryHeader
+from logic.ntfs.models import AttributeLayoutDetail, DataRunDetail, AttributeListEntryDetail
 from typing import Callable, List, Any
 
 class CollapsibleBlock(QFrame):
@@ -64,7 +64,7 @@ class CollapsibleBlock(QFrame):
         super().leaveEvent(a0)
 
 class MFTHeaderWidget(CollapsibleBlock):
-    def __init__(self, header_data: EntryHeader, parent=None):
+    def __init__(self, header_data, parent=None):
         super().__init__("header", parent)
         self.setObjectName("MFTHeaderBlock")
         # Fix this (move logic and delete hardcoded value)

@@ -114,8 +114,6 @@ QTableWidget {
     background-color: #252526;
     color: #d4d4d4;
     border: 1px solid #3c3c3c;
-    gridline-color: #3c3c3c;
-    alternate-background-color: #2a2a2a;
 }
 QTableWidget::item {
     padding: 8px;
@@ -164,7 +162,6 @@ QHeaderView::section {
 }
 
 #hexTableView {
-    gridline-color: transparent;
     border: 1px solid #3c3c3c;
 }
 
@@ -260,7 +257,6 @@ QHeaderView::section {
 QTableWidget#contentTableView {
     background-color: #252526;
     border: none;
-    gridline-color: #3c3c3c;
     font-size: 13px;
 }
 

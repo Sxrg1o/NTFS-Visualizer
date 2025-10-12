@@ -1,5 +1,4 @@
-#ifndef CLUSTER_PROC_H
-#define CLUSTER_PROC_H
+#pragma once
 
 #include "ntfs_structures.h"
 #include "../core/read.h"
@@ -9,5 +8,3 @@
 
 ClusterStatus analyze_clusters(FileSystemContext&, uint64_t);
 std::vector<uint8_t> read_raw_cluster(FileSystemContext&, uint64_t);
-
-#endif

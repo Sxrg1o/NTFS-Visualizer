@@ -1,5 +1,4 @@
-#ifndef BOOT_PROC_H
-#define BOOT_PROC_H
+#pragma once
 
 #include "ntfs_structures.h"
 #include "../core/read.h"
@@ -10,5 +9,3 @@ BootSector get_boot_sector(FileSystemContext&);
 void get_attr_def_info(FileSystemContext&);
 void get_volume_info(FileSystemContext&);
 bool initialize(FileSystemContext&);
-
-#endif

@@ -1,10 +1,12 @@
+#pragma once
+#define NTFS_STRUCT_BEGIN(name) _Pragma("pack(push, 1)") typedef struct
+#define NTFS_STRUCT_END(name) name; _Pragma("pack(pop)")
+
 #include <cstdint>
 #include <vector>
 #include <unordered_map>
 #include <memory>
 #include <string>
-#ifndef NTFS_STRUCTURES_H
-#define NTFS_STRUCTURES_H
 
 /* Adapted from
  * Carrier - File System Forensic Analysis Chapter 13: NTFS Data Structures
@@ -14,8 +16,7 @@
 
 /* Boot Sector: First 16 clusters reserved */
 
-#pragma pack(push, 1)
-typedef struct {
+NTFS_STRUCT_BEGIN(BootSector) {
 	uint8_t jump_instruction[3];
     uint64_t oem_name;
     uint16_t bytes_x_sector;
@@ -35,15 +36,13 @@ typedef struct {
     uint32_t unused5;
     uint8_t boot_code[426];
     uint16_t signature;
-} BootSector;
-#pragma pack(pop)
+} NTFS_STRUCT_END(BootSector)
 
 #define BS_MAGIC 0xAA55 // Signature
 
 /* Basic MFT entry */
 
-#pragma pack(push, 1)
-typedef struct {
+NTFS_STRUCT_BEGIN(MFTEntryHeader) {
 	uint32_t signature;
     uint16_t fixup_off;
     uint16_t fixup_entries;
@@ -56,8 +55,7 @@ typedef struct {
     uint32_t alloc_size;
 	uint8_t base_reference[6];
 	uint16_t next_attr_id;
-} MFTEntryHeader;
-#pragma pack(pop)
+} NTFS_STRUCT_END(MFTEntryHeader)
 
 #define MFT_MAGIC 0x454c4946 		// "FILE"
 #define MFT_MAGIC_BAD 0x44414142	// "BAAD"
@@ -100,8 +98,7 @@ typedef struct {
     uint64_t init_size;
 } NonResidentData;
 
-#pragma pack(push, 1)
-typedef struct {
+NTFS_STRUCT_BEGIN(MFTAttrHeader) {
 	uint32_t type;
     uint32_t length;
     uint8_t resident_flag;
@@ -109,8 +106,7 @@ typedef struct {
     uint16_t name_off;
     uint16_t flags;
     uint16_t attr_id;
-} MFTAttrHeader;
-#pragma pack(pop)
+} NTFS_STRUCT_END(MFTAttrHeader)
 
 // Flags
 #define ATTR_RESIDENT 0x00
@@ -157,15 +153,13 @@ typedef struct {
 
 // $INDEX_ROOT attribute header
 
-#pragma pack(push, 1)
-typedef struct {
+NTFS_STRUCT_BEGIN(IdxRootHead) {
     uint32_t type;
     uint32_t collation_rule;
     uint32_t size_bytes;
     uint8_t size_clusters;
     uint8_t unused[3];
-} IdxRootHead;
-#pragma pack(pop)
+} NTFS_STRUCT_END(IdxRootHead)
 
 // Index Record header
 typedef struct {
@@ -180,15 +174,13 @@ typedef struct {
 
 // Generic index entry (also for directory)
 
-#pragma pack(push, 1)
-typedef struct {
+NTFS_STRUCT_BEGIN(IdxEntryHead) {
 	uint8_t file_ref[6]; 		// Only used for directory entries
     uint16_t reference;
 	uint16_t length_entry;
     uint16_t length_stream;		// For directory entry (length of $FILE_NAME attribute)
     uint32_t flags;
-} IdxEntryHead;
-#pragma pack(pop)
+} NTFS_STRUCT_END(IdxEntryHead)
 
 #define IDX_SUBNODE 0x00000001
 #define IDX_LAST 0x00000002
@@ -197,8 +189,7 @@ typedef struct {
 
 // $FILE_NAME
 
-#pragma pack(push, 1)
-typedef struct {
+NTFS_STRUCT_BEGIN(FileNameAttr) {
 	uint8_t parent_reference[6];
 	uint16_t seq_number;
 	uint64_t creation_time;
@@ -210,8 +201,7 @@ typedef struct {
 	uint64_t flags;
 	uint8_t name_length;
 	uint8_t name_space;
-} FileNameAttr;
-#pragma pack(pop)
+} NTFS_STRUCT_END(FileNameAttr)
 
 #define NAMESPACE_POSIX 0x00
 #define NAMESPACE_WIN32 0x01
@@ -220,8 +210,7 @@ typedef struct {
 
 // $STANDARD_INFORMATION
 
-#pragma pack(push, 1)
-typedef struct {
+NTFS_STRUCT_BEGIN(StandardInfoAttr) {
 	uint64_t creation_time;
 	uint64_t modified_time;
 	uint64_t mft_modified_time;
@@ -234,8 +223,7 @@ typedef struct {
 	uint32_t security_id;
 	uint64_t quota_charged;
 	uint64_t usn;
-} StandardInfoAttr;
-#pragma pack(pop)
+} NTFS_STRUCT_END(StandardInfoAttr)
 
 // Flags
 
@@ -257,14 +245,12 @@ typedef struct {
 
 // $VOLUME_INFORMATION
 
-#pragma pack(push, 1)
-typedef struct {
+NTFS_STRUCT_BEGIN(VolumeInfoAttr) {
 	uint64_t unused;
 	uint8_t max_version;
 	uint8_t min_version;
 	uint16_t flags;
-} VolumeInfoAttr;
-#pragma pack(pop)
+} NTFS_STRUCT_END(VolumeInfoAttr)
 
 // Flags
 #define VOL_DIRTY 0x0001
@@ -277,8 +263,7 @@ typedef struct {
 
 // $ATTRIBUTE_LIST
 
-#pragma pack(push, 1)
-typedef struct {
+NTFS_STRUCT_BEGIN(AttrListAttr) {
 	uint32_t type;
 	uint16_t length;
 	uint8_t name_length;
@@ -287,19 +272,16 @@ typedef struct {
 	uint8_t file_reference[6];
 	uint16_t seq_number;
 	uint16_t id;
-} AttrListAttr;
-#pragma pack(pop)
+} NTFS_STRUCT_END(AttrListAttr)
 
 // $OBJECT_ID
 
-#pragma pack(push, 1)
-typedef struct {
+NTFS_STRUCT_BEGIN(ObjectIdAttr) {
 	uint64_t object_id[2];
 	uint64_t birth_volume_id[2];
 	uint64_t birth_object_id[2];
 	uint64_t birth_domain_id[2];
-} ObjectIdAttr;
-#pragma pack(pop)
+} NTFS_STRUCT_END(ObjectIdAttr)
 
 // $REPARSE_POINT
 
@@ -319,8 +301,7 @@ typedef struct {            // Offset from byte 16 (end of struct)
 
 // $AttrDef
 
-#pragma pack(push, 1)
-typedef struct {
+NTFS_STRUCT_BEGIN(AttrDefAttr) {
 	uint64_t name[16];
 	uint32_t type;
 	uint32_t display_rule;
@@ -328,8 +309,7 @@ typedef struct {
 	uint32_t flags;
 	uint64_t min_size;
 	uint64_t max_size;
-} AttrDefAttr;
-#pragma pack(pop)
+} NTFS_STRUCT_END(AttrDefAttr)
 
 // Flags
 #define ATTRDEF_INDEX 0x00000002
@@ -338,8 +318,7 @@ typedef struct {
 
 // $ObjId
 
-#pragma pack(push, 1)
-typedef struct {
+NTFS_STRUCT_BEGIN(ObjIdEntry) {
 	uint16_t offset;
 	uint16_t size;
 	uint32_t unused;
@@ -351,8 +330,7 @@ typedef struct {
 	uint64_t birth_volume_id[2];
 	uint64_t birth_object_id[2];
 	uint64_t birth_domain_id[2];
-} ObjIdEntry;
-#pragma pack(pop)
+} NTFS_STRUCT_END(ObjIdEntry)
 
 // Flags are IDX_SUBNODE and IDX_LAST
 
@@ -373,8 +351,7 @@ typedef struct {
 
 // $Q index
 
-#pragma pack(push, 1)
-typedef struct {
+NTFS_STRUCT_BEGIN(QQuotaEntry) {
 	uint16_t info_offset;
 	uint16_t info_length;
 	uint32_t unused;
@@ -390,8 +367,7 @@ typedef struct {
 	uint64_t hard_limit_value;
 	uint64_t exceeded_time;
 	uint32_t SID[3];
-} QQuotaEntry;
-#pragma pack(pop)
+} NTFS_STRUCT_END(QQuotaEntry)
 
 #define DEFAULT_LIMITS 0x00000001
 #define LIMIT_REACHED 0x00000002
@@ -543,4 +519,4 @@ typedef struct {
     std::unordered_map<uint32_t, AttrDefEntry> attribute_definitions;
 } NTFSImage;
 
-#endif
+/* End of file */

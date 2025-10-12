@@ -1,5 +1,4 @@
-#ifndef IDX_PROC_H
-#define IDX_PROC_H
+#pragma once
 
 #include "ntfs_structures.h"
 #include "../core/read.h"
@@ -14,5 +13,3 @@ IdxNode get_index_node(FileSystemContext&, bool, std::string);
 IdxRecord get_index_record(FileSystemContext&, MFTAttr*, uint64_t, uint64_t, std::string);
 IdxRoot get_index(FileSystemContext&, uint64_t, std::string);
 std::string get_file_name_from_idxentry(const std::vector<uint8_t>&);
-
-#endif

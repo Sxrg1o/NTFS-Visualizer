@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from typing import List, Union, Optional, Any
 from enum import IntEnum
+from bindings import MFTAttrHeader, MFTEntryHeader, AttributeField
 
 @dataclass
 class BootSectorField:
@@ -53,14 +54,6 @@ class MFTEntry:
     attributes: List[AttributeSummary] = field(default_factory=list)
 
 @dataclass
-class AttributeField:
-    name: str
-    value: Any
-    offset: int
-    size: int
-    description: str
-
-@dataclass
 class StandardInfoAttr:
     fields: List[AttributeField]
 
@@ -81,33 +74,15 @@ class AttributeListEntryDetail:
     id: int
 
 @dataclass
-class AttributeHeader:
-    type: int
-    length: int
-    resident_flag: int
-    name_length: int
-    name_off: int
-    flags: int
-    attr_id: int
-
-@dataclass
-class EntryHeader:
-    signature: int
-    alloc_size: int
-    used_size: int
-    flags: int
-    first_attr_off: int
-
-@dataclass
 class AttributeLayoutDetail:
-    header: AttributeHeader
+    header: MFTAttrHeader
     name: str
     custom_name: str
     special_data: Optional[Union[List[DataRunDetail], List[AttributeListEntryDetail]]]
 
 @dataclass
 class MFTEntryLayoutDetail:
-    header: EntryHeader
+    header: MFTEntryHeader
     attributes: List[AttributeLayoutDetail]
     free_space_size: int
 

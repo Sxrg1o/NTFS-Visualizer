@@ -3,7 +3,7 @@
 #include <vector>
 #include <string>
 #include <cstring>
-#include <filesystem>
+#include <cstdint>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -36,17 +36,17 @@ public:
             std::cerr << "Error at reading image" << imagePath << std::endl;
             return false;
         }
-        
+
         char signature[8];
         imageFile.seekg(3);
         imageFile.read(signature, 8);
-        
+
         if (std::strncmp(signature, "NTFS    ", 8) != 0) {
             std::cerr << "Invalid NTFS image" << std::endl;
             imageFile.close();
             return false;
         }
-        
+
         return true;
     }
 
@@ -79,28 +79,28 @@ public:
             std::cerr << "Error creating image" << std::endl;
             return false;
         }
-        
+
         file.seekp((sizeInMB * 1024 * 1024) - 1);
         file.put('\0');
         file.close();
-        
+
         std::string cmd = "format " + imagePath + " /FS:NTFS /Q /Y";
         return (system(cmd.c_str()) == 0);
-        
+
         #else
-        std::string ddCmd = "dd if=/dev/zero of=" + imagePath + 
+        std::string ddCmd = "dd if=/dev/zero of=" + imagePath +
                         " bs=1M count=" + std::to_string(sizeInMB);
         if (system(ddCmd.c_str()) != 0) {
             std::cerr << "Error creating image" << std::endl;
             return false;
         }
-        
+
         std::string mkfsCmd = "mkfs.ntfs -F " + imagePath;
         if (system(mkfsCmd.c_str()) != 0) {
             std::cerr << "Error at formatting image" << std::endl;
             return false;
         }
-        
+
         return true;
         #endif
     }
