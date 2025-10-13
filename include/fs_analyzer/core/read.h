@@ -38,6 +38,9 @@ private:
     int64_t current_pos;
 public:
     ImageReader() : current_pos(0) {}
+    ~ImageReader() override {
+        close();
+    }
     bool open(const std::string& path) override {
         file.open(path, std::ios::binary | std::ios::in);
         current_pos = 0;
@@ -86,6 +89,9 @@ private:
     int64_t current_pos;
 public:
     PartitionReader() : h_device(INVALID_HANDLE_VALUE), current_pos(0) {}
+    ~PartitionReader() override {
+        close();
+    }
 
     bool open(const std::string& path) override {
         h_device = CreateFileA(
@@ -148,6 +154,9 @@ private:
     int64_t current_pos;
 public:
     PartitionReader() : fd(-1), current_pos(0) {}
+    ~PartitionReader() override {
+        close();
+    }
     bool open(const std::string& path) override {
         fd = ::open(path.c_str(), O_RDONLY);
         current_pos = 0;

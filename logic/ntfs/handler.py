@@ -22,23 +22,29 @@ def initialize_filesystem(file_path: str):
             print("Error [Logic]: Falló la inicialización de la metadata de NTFS.")
             return None
 
-        return NTFSHandler(context)
+        return NTFSHandler(context, file_path)
 
     except Exception as e:
         print(f"Error inesperado durante la inicialización: {e}")
         return None
 
 class NTFSHandler:
-    def __init__(self, context):
+    def __init__(self, context, file_path: str):
         self.context = context
+        self.file_path = file_path
         self._global_info_cache = None
         self.ATTRIBUTE_PARSERS = {
             0x10: self._parse_standard_info,
             0x30: self._parse_file_name,
         }
 
+    def destroy(self):
+        if self.context:
+            self.context = None
+
     def get_boot_sector_info(self) -> BootSectorInfo | None:
         try:
+            assert self.context is not None
             boot_sector_raw = bindings.ntfs_get_boot_sector(self.context)
             raw_bytes = bindings.ntfs_get_boot_sector_raw_bytes(self.context)
 
@@ -86,6 +92,7 @@ class NTFSHandler:
 
     def get_data_area_info(self) -> DataAreaInfo | None:
         try:
+            assert self.context is not None
             boot_sector = bindings.ntfs_get_boot_sector(self.context)
             total_clusters = boot_sector.sectors_x_volume // boot_sector.sectors_x_cluster
             cluster_size_bytes = boot_sector.bytes_x_sector * boot_sector.sectors_x_cluster
@@ -102,6 +109,7 @@ class NTFSHandler:
 
     def get_cluster_chunk(self, chunk_index: int) -> ClusterChunk | None:
         try:
+            assert self.context is not None
             status_obj = bindings.ntfs_get_cluster_status_chunk(self.context, chunk_index)
             statuses = [ClusterStatus(s) for s in status_obj.clusters]
 
@@ -128,6 +136,7 @@ class NTFSHandler:
 
     def get_raw_cluster_bytes(self, cluster_number: int) -> bytes:
         try:
+            assert self.context is not None
             return bindings.ntfs_get_cluster_raw_bytes(self.context, cluster_number)
         except Exception as e:
             print(f"Error [Logic]: No se pudo leer el clúster {cluster_number}: {e}")
@@ -135,6 +144,7 @@ class NTFSHandler:
 
     def get_mft_entries_paginated(self, start_entry: int, count: int) -> Tuple[List[MFTEntry], int]:
         try:
+            assert self.context is not None
             summaries_cpp, slots_checked = bindings.ntfs_get_mft_summary_paginated(self.context, start_entry, count)
 
             entries_dto = []
@@ -167,6 +177,7 @@ class NTFSHandler:
         parser_method = self.ATTRIBUTE_PARSERS.get(attr_summary.type_code)
 
         try:
+            assert self.context is not None
             raw_bytes = bindings.ntfs_get_raw_attribute_bytes(
                 self.context,
                 entry_number,
@@ -197,6 +208,7 @@ class NTFSHandler:
 
     def get_mft_entry_layout(self, entry_number: int) -> Optional[MFTEntryLayoutDetail]:
         try:
+            assert self.context is not None
             layout_dto_cpp = bindings.ntfs_get_mft_entry_layout(self.context, entry_number)
 
             attributes_dto = []
@@ -238,12 +250,14 @@ class NTFSHandler:
 
     def get_raw_attribute_bytes(self, entry_number, attr_type, attr_id):
         try:
+            assert self.context is not None
             return bindings.ntfs_get_raw_attribute_bytes(self.context, entry_number, attr_type, attr_id)
         except Exception as e:
             print(f"Error [Logic]: No se pudo obtener los bytes del atributo: {e}")
             return None
 
     def _parse_standard_info(self, entry_number: int, attr_summary: AttributeSummary) -> AttributeDetail:
+        assert self.context is not None
         binding_obj = bindings.ntfs_parse_standard_info(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
 
         stdinf = StandardInfoAttr(fields=binding_obj)
@@ -254,6 +268,7 @@ class NTFSHandler:
         )
 
     def _parse_file_name(self, entry_number: int, attr_summary: AttributeSummary) -> AttributeDetail:
+        assert self.context is not None
         binding_obj = bindings.ntfs_parse_file_name(self.context, entry_number, attr_summary.type_code, attr_summary.attr_id)
 
         filename = FileNameAttr(fields=binding_obj)
@@ -265,6 +280,7 @@ class NTFSHandler:
 
     def get_index_tree_for_entry(self, entry_number: int, name: str) -> IndexTreeDisplayNode | None:
         try:
+            assert self.context is not None
             raw_index_root = bindings.ntfs_get_index_tree(self.context, entry_number, name)
             if not raw_index_root:
                 return None

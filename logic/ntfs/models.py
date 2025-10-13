@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import List, Union, Optional, Any
+from typing import List, Union, Optional
 from enum import IntEnum
 from bindings import MFTAttrHeader, MFTEntryHeader, AttributeField
 

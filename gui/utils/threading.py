@@ -15,10 +15,9 @@ class GenericWorker(QRunnable):
         self.kwargs = kwargs
         self.signals = WorkerSignals()
 
-        self.kwargs['progress_callback'] = self.signals.progress
-
     @pyqtSlot()
     def run(self):
+        result = None
         try:
             result = self.fn(*self.args, **self.kwargs)
         except Exception as e:

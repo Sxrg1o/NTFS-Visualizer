@@ -24,7 +24,9 @@ class MainWindow(QMainWindow):
 
         self.context = None
         self.logic_handler = None
+        self.current_file_path = None
         self.thread_manager = ThreadPoolManager.instance()
+        self.current_worker = None
 
         self.tabs_screen = Tabs()
         self.welcome_screen = WelcomeScreen()
@@ -37,6 +39,7 @@ class MainWindow(QMainWindow):
         self.menu_bar = MenuBar(self)
         self.menu_bar.connect_dark_theme()
         self.menu_bar.connect_light_theme()
+        self.menu_bar.connect_refresh_action(self.refresh_image)
 
         self.current_theme = "light"
         self.menu_bar.toggle_theme(self.current_theme)
@@ -54,28 +57,53 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot(str)
     def start_image_load_process(self, file_path: str):
+        if self.current_worker:
+            return
+
+        if self.logic_handler:
+            self.logic_handler.destroy()
+            self.logic_handler = None
+            self.context = None
+
         self.stacked_widget.setCurrentWidget(self.loading_screen)
+        self.current_file_path = file_path
+        self.menu_bar.set_refresh_enabled(False)
 
         worker = self.thread_manager.submit_task(self._load_task, file_path)
 
+        self.current_worker = worker
+
         worker.signals.result.connect(self._on_load_successful)
         worker.signals.error.connect(self._on_load_error)
+        worker.signals.finished.connect(self._on_load_finished)
 
+    @pyqtSlot()
+    def refresh_image(self):
+        if self.current_file_path:
+            print(f"Refreshing image: {self.current_file_path}")
+
+            self.start_image_load_process(self.current_file_path)
 
     def _on_load_successful(self, handler):
         self.logic_handler = handler
         self.context = handler.context
 
         self.tabs_screen.setup_views(self.logic_handler)
-
+        self.menu_bar.set_refresh_enabled(True)
         self.transition_to_widget(self.tabs_screen)
 
     def _on_load_error(self, error_tuple):
-        print(f"MAIN: El hilo de carga falló. Error: {error_tuple[1]}")
         QMessageBox.critical(self, "Loading Error",
-                                    f"Could not load or verify the image.\nError: {error_tuple[1]}")
+                                     f"Could not load or verify the image.\nError: {error_tuple[1]}")
 
+        self.logic_handler = None
+        self.context = None
+        self.current_file_path = None
+        self.menu_bar.set_refresh_enabled(False)
         self.stacked_widget.setCurrentWidget(self.welcome_screen)
+
+    def _on_load_finished(self):
+        self.current_worker = None
 
     def transition_to_widget(self, target_widget):
         current_widget = self.stacked_widget.currentWidget()
@@ -108,8 +136,8 @@ class MainWindow(QMainWindow):
         self.animation_group.start()
 
     def closeEvent(self, a0: QCloseEvent | None):
-        if self.context:
-            pass
+        if self.logic_handler:
+            self.logic_handler.destroy()
         if a0:
             a0.accept()
 

@@ -44,6 +44,12 @@ class MenuBar:
         self.action_generate.setObjectName("actionGenerate")
         self.action_generate.setText("Generate")
 
+        self.action_refresh = QtGui.QAction(parent=self.main_window)
+        self.action_refresh.setObjectName("actionRefresh")
+        self.action_refresh.setText("Refresh")
+        self.action_refresh.setShortcut(QtGui.QKeySequence("F5"))
+        self.action_refresh.setDisabled(True)
+
         self.action_file = QtGui.QAction(parent=self.main_window)
         self.action_file.setObjectName("actionFile")
         self.action_file.setText("File")
@@ -72,6 +78,7 @@ class MenuBar:
         # Add items to File menu
         self.menu_file.addAction(self.menu_open.menuAction())
         self.menu_file.addAction(self.action_generate)
+        self.menu_file.addAction(self.action_refresh)
         self.menu_file.addSeparator()
 
         # Add items to Options menu
@@ -89,6 +96,13 @@ class MenuBar:
         """Connect the generate action to a slot"""
         self.action_generate.triggered.connect(slot)
 
+    def connect_refresh_action(self, slot):
+        """Connect the refresh action to a slot"""
+        self.action_refresh.triggered.connect(slot)
+
+    def set_refresh_enabled(self, enabled: bool):
+        self.action_refresh.setEnabled(enabled)
+
     def connect_file_action(self, slot):
         """Connect the file action to a slot"""
         self.action_file.triggered.connect(slot)
@@ -105,11 +119,11 @@ class MenuBar:
 
     def toggle_theme(self, theme):
         if theme == "dark":
-            self.theme_dark.setDisabled(True) 
-            self.theme_light.setDisabled(False)  
+            self.theme_dark.setDisabled(True)
+            self.theme_light.setDisabled(False)
 
         elif theme == "light":
-            self.theme_light.setDisabled(True) 
-            self.theme_dark.setDisabled(False)  
-            
+            self.theme_light.setDisabled(True)
+            self.theme_dark.setDisabled(False)
+
         self.main_window.load_theme(theme)
