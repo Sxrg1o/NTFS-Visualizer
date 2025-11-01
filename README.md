@@ -6,7 +6,7 @@
 
 ### Project Status
 
-**Partially functional.** The C++ parsing core is finished, and the graphical interface is currently in progress.
+**Functional.** The C++ parsing core and the graphical interface is finished.
 
 ---
 
@@ -49,7 +49,7 @@ The graphical interface, connected to the backend via `pybind11`, offers multipl
 
 ### TODO List
 
-* [ ] **Resolve Security Descriptors**: Implement logic to resolve the Security ID from a file's `$STANDARD_INFORMATION` attribute by cross-referencing it with entries in the `$Secure` metafile.
+* [ ] **Fix Refresh Button**: Presumable a race condition.
 * [ ] **Large Volume Stress Testing**: Conduct comprehensive performance and stability testing using large disk images (1TB+) to identify and resolve potential bottlenecks or memory management issues.
 
 ---
