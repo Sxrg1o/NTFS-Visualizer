@@ -73,36 +73,37 @@ class MainWindow(QMainWindow):
 
         self.current_worker = worker
 
-        worker.signals.result.connect(self._on_load_successful)
-        worker.signals.error.connect(self._on_load_error)
         worker.signals.finished.connect(self._on_load_finished)
 
     @pyqtSlot()
     def refresh_image(self):
         if self.current_file_path:
-            print(f"Refreshing image: {self.current_file_path}")
-
             self.start_image_load_process(self.current_file_path)
 
-    def _on_load_successful(self, handler):
-        self.logic_handler = handler
-        self.context = handler.context
+    @pyqtSlot(object, object)
+    def _on_load_finished(self, result, error):
+        if error:
+            QMessageBox.critical(self, "Loading Error",
+                                         f"Could not load or verify the image.\nError: {error[1]}")
 
-        self.tabs_screen.setup_views(self.logic_handler)
-        self.menu_bar.set_refresh_enabled(True)
-        self.transition_to_widget(self.tabs_screen)
+            self.logic_handler = None
+            self.context = None
+            self.current_file_path = None
+            self.menu_bar.set_refresh_enabled(False)
+            self.stacked_widget.setCurrentWidget(self.welcome_screen)
 
-    def _on_load_error(self, error_tuple):
-        QMessageBox.critical(self, "Loading Error",
-                                     f"Could not load or verify the image.\nError: {error_tuple[1]}")
+        elif result:
+            handler = result
+            self.logic_handler = handler
+            self.context = handler.context
 
-        self.logic_handler = None
-        self.context = None
-        self.current_file_path = None
-        self.menu_bar.set_refresh_enabled(False)
-        self.stacked_widget.setCurrentWidget(self.welcome_screen)
+            self.tabs_screen.setup_views(self.logic_handler)
+            self.menu_bar.set_refresh_enabled(True)
+            self.transition_to_widget(self.tabs_screen)
 
-    def _on_load_finished(self):
+        else:
+             self.stacked_widget.setCurrentWidget(self.welcome_screen)
+
         self.current_worker = None
 
     def transition_to_widget(self, target_widget):
