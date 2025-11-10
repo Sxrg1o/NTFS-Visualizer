@@ -24,49 +24,42 @@ OBJS = $(addprefix $(OBJ_DIR)/, $(notdir $(SRCS:.cpp=.o)))
 all: c-build run
 
 c-build: $(MODULE)
-	@echo "Módulo de C++ compilado y listo en $(MODULE_PATH)/"
+	@echo "Compiled in $(MODULE_PATH)/"
 
 $(MODULE): $(OBJS)
-	@echo "Enlazando el módulo de Python: $@"
 	$(CXX) $(CXXFLAGS) -shared -o $@ $^
 
 $(OBJ_DIR)/%.o: src/core/%.cpp
 	@mkdir -p $(OBJ_DIR)
-	@echo "Compilando (core): $<"
 	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
 
 $(OBJ_DIR)/%.o: src/fs_modules/ntfs/%.cpp
 	@mkdir -p $(OBJ_DIR)
-	@echo "Compilando (ntfs): $<"
 	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
 
 $(OBJ_DIR)/%.o: src/bindings/%.cpp
 	@mkdir -p $(OBJ_DIR)
-	@echo "Compilando (bindings): $<"
 	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
 
 run:
-	@echo "Ejecutando la aplicación..."
 	PYTHONPATH=.:$(MODULE_PATH) $(PYTHON) gui/main_window.py
 
 clean:
-	@echo "Limpiando el proyecto..."
 	rm -rf $(OBJ_DIR) $(MODULE)
 	find . -type d -name "__pycache__" -exec rm -rf {} +
 
 venv:
-	@echo "Creando entorno virtual..."
 	python3 -m venv .venv
 	$(PYTHON) -m pip install --upgrade pip
 	$(PYTHON) -m pip install pybind11 PyQt6
 
 help:
-	@echo "Uso: make [opción]"
+	@echo "Usage: make [option]"
 	@echo ""
-	@echo "Opciones disponibles:"
-	@echo "  all        - Compila el C++ y ejecuta la GUI."
-	@echo "  c-build    - Compila solo el módulo de C++."
-	@echo "  run        - Ejecuta la GUI (asume que ya está compilado)."
-	@echo "  clean      - Elimina todos los archivos generados."
-	@echo "  venv       - Crea el entorno virtual e instala las dependencias."
-	@echo "  help       - Muestra esta ayuda."
+	@echo "Options:"
+	@echo "  all        - Compile C++ and runs the GUI."
+	@echo "  c-build    - Just compile C++."
+	@echo "  run        - Just runs GUI (it assumes it's already compiled)."
+	@echo "  clean      - Deletes generated files."
+	@echo "  venv       - Creates virtual environment and installs dependencies."
+	@echo "  help       - Shows this."

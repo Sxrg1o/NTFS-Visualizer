@@ -1,5 +1,5 @@
 #pragma once
-#include "../../include/fs_analyzer/ntfs/ntfs_structures.h"
+#include "fs_analyzer/ntfs/ntfs_structures.h"
 #include <variant>
 
 enum class SpecialDataType {

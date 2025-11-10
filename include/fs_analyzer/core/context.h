@@ -2,9 +2,9 @@
 
 #include <variant>
 #include <memory>
-#include "read.h"
+#include "fs_analyzer/core/read.h"
 
-#include "../ntfs/ntfs_structures.h"
+#include "fs_analyzer/ntfs/ntfs_structures.h"
 
 enum class FSType {
     FS_NTFS,

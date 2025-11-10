@@ -1,11 +1,11 @@
 #include <vector>
 #include <cstdint>
 
-#include "../../../include/fs_analyzer/utils/StructReader.h"
-#include "../../../include/fs_analyzer/core/read.h"
-#include "../../../include/fs_analyzer/ntfs/ntfs_structures.h"
-#include "../../../include/fs_analyzer/ntfs/entryProc.h"
-#include "../../../include/fs_analyzer/ntfs/attrProc.h"
+#include "fs_analyzer/utils/StructReader.h"
+#include "fs_analyzer/core/read.h"
+#include "fs_analyzer/ntfs/ntfs_structures.h"
+#include "fs_analyzer/ntfs/entryProc.h"
+#include "fs_analyzer/ntfs/attrProc.h"
 
 // Reading an attribute from a reader
 MFTAttr read_attribute(FileSystemContext& context) {

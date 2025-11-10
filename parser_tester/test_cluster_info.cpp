@@ -3,16 +3,16 @@
 #include <memory>
 #include <cstring>
 
-#include "../include/fs_analyzer/core/context.h"
-#include "../include/fs_analyzer/core/dispatcher.h"
-#include "../include/fs_analyzer/ntfs/ntfs_structures.h"
-#include "../include/fs_analyzer/ntfs/entryProc.h"
-#include "../include/fs_analyzer/ntfs/attrProc.h"
-#include "../include/fs_analyzer/utils/HexPrinter.h"
-#include "../include/fs_analyzer/ntfs/clusterProc.h"
-#include "../include/fs_analyzer/ntfs/bootProc.h"
-#include "../include/fs_analyzer/ntfs/idxProc.h"
-#include "../include/fs_analyzer/utils/StructReader.h"
+#include "fs_analyzer/core/context.h"
+#include "fs_analyzer/core/dispatcher.h"
+#include "fs_analyzer/ntfs/ntfs_structures.h"
+#include "fs_analyzer/ntfs/entryProc.h"
+#include "fs_analyzer/ntfs/attrProc.h"
+#include "fs_analyzer/utils/HexPrinter.h"
+#include "fs_analyzer/ntfs/clusterProc.h"
+#include "fs_analyzer/ntfs/bootProc.h"
+#include "fs_analyzer/ntfs/idxProc.h"
+#include "fs_analyzer/utils/StructReader.h"
 
 std::unique_ptr<FileSystemContext> initialize(const std::string& image_path) {
     auto context = create_context(image_path, false);

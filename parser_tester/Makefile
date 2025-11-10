@@ -1,8 +1,6 @@
-# Compiler and flags
 CXX = g++
 CXXFLAGS = -Wall -Wextra -std=c++17 -g
 
-# Dir for building
 BUILD_DIR = build
 
 PROJECT_ROOT = ..
@@ -27,17 +25,12 @@ TEST_OBJECT = $(addprefix $(BUILD_DIR)/, $(notdir $(TEST_SRC:.cpp=.o)))
 LIB_ARCHIVE = $(BUILD_DIR)/$(LIB_NAME)
 EXECUTABLE = $(BUILD_DIR)/$(TARGET)
 
-# Rules
-
-# Default
 all: $(EXECUTABLE)
 
-# Rule for linking executable
 $(EXECUTABLE): $(TEST_OBJECT) $(LIB_ARCHIVE)
 	@echo "==> Linking executable: $@"
 	$(CXX) $(CXXFLAGS) -o $@ $(TEST_OBJECT) $(LIB_ARCHIVE)
 
-# Rule for just creating the .a
 $(LIB_ARCHIVE): $(LIB_OBJECTS)
 	@echo "==> Creating static library: $@"
 	ar rcs $@ $^

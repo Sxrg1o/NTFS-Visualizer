@@ -1,9 +1,9 @@
 #pragma once
 
-#include "ntfs_structures.h"
-#include "../core/read.h"
-#include "entryProc.h"
-#include "clusterProc.h"
+#include "fs_analyzer/ntfs/ntfs_structures.h"
+#include "fs_analyzer/core/read.h"
+#include "fs_analyzer/ntfs/entryProc.h"
+#include "fs_analyzer/ntfs/clusterProc.h"
 
 IdxRootHead read_index_root_header(FileSystemContext&, MFTAttr*, uint64_t);
 IdxNodeHead get_index_node_header(FileSystemContext&);

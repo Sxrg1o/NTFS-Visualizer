@@ -5,7 +5,7 @@
 #include <iostream>
 #include <cstring>
 
-#include "../core/read.h"
+#include "fs_analyzer/core/read.h"
 
 class StructReader {
 public:

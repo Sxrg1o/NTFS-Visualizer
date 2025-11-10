@@ -1,6 +1,6 @@
-#include "../../include/fs_analyzer/core/dispatcher.h"
-#include "../../include/fs_analyzer/core/read.h"
-#include "../../include/fs_analyzer/ntfs/ntfs_structures.h"
+#include "fs_analyzer/core/dispatcher.h"
+#include "fs_analyzer/core/read.h"
+#include "fs_analyzer/ntfs/ntfs_structures.h"
 
 std::unique_ptr<FileSystemContext> create_context(const std::string &file_path, bool is_partition) {
     auto context = std::make_unique<FileSystemContext>();

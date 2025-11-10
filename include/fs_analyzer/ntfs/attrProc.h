@@ -1,9 +1,9 @@
 #pragma once
 
-#include "ntfs_structures.h"
-#include "../core/read.h"
-#include "entryProc.h"
-#include "clusterProc.h"
+#include "fs_analyzer/ntfs/ntfs_structures.h"
+#include "fs_analyzer/core/read.h"
+#include "fs_analyzer/ntfs/entryProc.h"
+#include "fs_analyzer/ntfs/clusterProc.h"
 
 uint64_t read_var_length_number(const uint8_t*, uint8_t);
 MFTAttr* find_attribute(MFTEntry &, uint32_t, uint32_t);

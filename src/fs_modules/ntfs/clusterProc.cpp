@@ -1,10 +1,10 @@
 #include <vector>
 
-#include "../../../include/fs_analyzer/ntfs/clusterProc.h"
-#include "../../../include/fs_analyzer/core/context.h"
-#include "../../../include/fs_analyzer/ntfs/ntfs_structures.h"
-#include "../../../include/fs_analyzer/ntfs/entryProc.h"
-#include "../../../include/fs_analyzer/ntfs/attrProc.h"
+#include "fs_analyzer/ntfs/clusterProc.h"
+#include "fs_analyzer/core/context.h"
+#include "fs_analyzer/ntfs/ntfs_structures.h"
+#include "fs_analyzer/ntfs/entryProc.h"
+#include "fs_analyzer/ntfs/attrProc.h"
 
 /*****  Reading cluster info  *****/
 

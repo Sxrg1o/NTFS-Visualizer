@@ -1,14 +1,14 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
-#include "../../include/fs_analyzer/core/dispatcher.h"
-#include "../../include/fs_analyzer/core/context.h"
-#include "../../include/fs_analyzer/utils/StructReader.h"
-#include "../../include/fs_analyzer/ntfs/attrProc.h"
-#include "../../include/fs_analyzer/ntfs/bootProc.h"
-#include "../../include/fs_analyzer/ntfs/clusterProc.h"
-#include "../../include/fs_analyzer/ntfs/entryProc.h"
-#include "../../include/fs_analyzer/ntfs/idxProc.h"
+#include "fs_analyzer/core/dispatcher.h"
+#include "fs_analyzer/core/context.h"
+#include "fs_analyzer/utils/StructReader.h"
+#include "fs_analyzer/ntfs/attrProc.h"
+#include "fs_analyzer/ntfs/bootProc.h"
+#include "fs_analyzer/ntfs/clusterProc.h"
+#include "fs_analyzer/ntfs/entryProc.h"
+#include "fs_analyzer/ntfs/idxProc.h"
 #include "./api_contract.h"
 
 namespace py = pybind11;

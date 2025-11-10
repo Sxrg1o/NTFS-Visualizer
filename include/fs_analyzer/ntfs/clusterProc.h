@@ -1,8 +1,8 @@
 #pragma once
 
-#include "ntfs_structures.h"
-#include "../core/read.h"
-#include "../core/context.h"
+#include "fs_analyzer/ntfs/ntfs_structures.h"
+#include "fs_analyzer/core/read.h"
+#include "fs_analyzer/core/context.h"
 
 #define CLUSTERS_X_CHUNK 1024
 

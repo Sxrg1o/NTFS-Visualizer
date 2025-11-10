@@ -3,10 +3,10 @@
 #include <algorithm>
 #include <iconv.h>
 
-#include "../../../include/fs_analyzer/ntfs/attrProc.h"
-#include "../../../include/fs_analyzer/utils/StructReader.h"
-#include "../../../include/fs_analyzer/core/read.h"
-#include "../../../include/fs_analyzer/ntfs/ntfs_structures.h"
+#include "fs_analyzer/ntfs/attrProc.h"
+#include "fs_analyzer/utils/StructReader.h"
+#include "fs_analyzer/core/read.h"
+#include "fs_analyzer/ntfs/ntfs_structures.h"
 
 // Mapping of DOS permissions to their descriptions
 std::unordered_map<uint32_t, std::string> dosPermFlags = {
