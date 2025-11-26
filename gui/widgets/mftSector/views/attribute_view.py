@@ -237,6 +237,7 @@ class AttributeView(QWidget):
 
         has_structured_view = self.structured_view.update_view(parsed_content, entry_data)
 
+        self.toggle_view_button.setEnabled(True)
         if data_fetcher:
             self.hex_view.load_data_paginated(data_fetcher, total_size, color_map)
         else:
@@ -249,6 +250,7 @@ class AttributeView(QWidget):
             self.view_stack.setCurrentWidget(self.hex_view)
             self.toggle_view_button.setChecked(True)
             self.toggle_view_button.setText("View Raw")
+            self.toggle_view_button.setEnabled(False)
 
     def toggle_view(self):
         if self.toggle_view_button.isChecked():

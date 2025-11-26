@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
 from PyQt6.QtGui import QFont, QColor, QFontMetrics
 from PyQt6.QtCore import Qt
 from gui.widgets.common.ascii_color_delegate import AsciiColorDelegate
+from typing import Optional
 
 class HexView(QWidget):
     COLOR_PALETTE = {
@@ -112,10 +113,10 @@ class HexView(QWidget):
             color_map=color_map
         )
 
-    def load_data_paginated(self, fetcher, total_size: int, color_map: dict = None):
+    def load_data_paginated(self, fetcher, total_size: int, color_map: Optional[dict] = None):
         self.data_fetcher = fetcher
         self.total_size = total_size
-        self.color_map = color_map if color_map else {}
+        self.color_map = color_map if color_map is not None else {}
         self.current_offset = 0
         self._refresh_view()
 
@@ -232,12 +233,16 @@ class HexView(QWidget):
     def copy_hex(self):
         data = self.get_selected_bytes()
         if data:
-            QApplication.clipboard().setText(' '.join(f'{b:02x}' for b in data))
+            clipboard = QApplication.clipboard()
+            assert clipboard is not None
+            clipboard.setText(' '.join(f'{b:02x}' for b in data))
 
     def copy_ascii(self):
         data = self.get_selected_bytes()
         if data:
-            QApplication.clipboard().setText(''.join(chr(b) if 32 <= b <= 126 else '.' for b in data))
+            clipboard = QApplication.clipboard()
+            assert clipboard is not None
+            clipboard.setText(''.join(chr(b) if 32 <= b <= 126 else '.' for b in data))
 
     def goto_offset(self):
         try:
