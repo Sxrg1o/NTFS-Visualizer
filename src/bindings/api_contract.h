@@ -17,6 +17,7 @@ struct AttributeSummary {
     uint8_t name_length;
     uint16_t flags;
     std::string custom_name;
+    uint64_t data_size;
 };
 
 struct MFTEntrySummary {

@@ -228,17 +228,19 @@ class AttributeView(QWidget):
         main_layout.addWidget(self.view_stack, 1)
         self.setLayout(main_layout)
 
-    def load_data(self, entry_data: MFTEntry, attribute_data: dict):
+    def load_data(self, entry_data: MFTEntry, attribute_data: dict, data_fetcher=None):
         parsed_content = attribute_data.get('content')
         raw_data = attribute_data.get('raw_data', b'')
+        total_size = attribute_data.get('total_size', len(raw_data))
 
         color_map = self._create_color_map(parsed_content)
 
         has_structured_view = self.structured_view.update_view(parsed_content, entry_data)
 
-        self.hex_view.set_data(raw_data, color_map)
-
-        self.toggle_view_button.setEnabled(has_structured_view)
+        if data_fetcher:
+            self.hex_view.load_data_paginated(data_fetcher, total_size, color_map)
+        else:
+            self.hex_view.set_data(raw_data, color_map)
         if has_structured_view:
             self.view_stack.setCurrentWidget(self.structured_view)
             self.toggle_view_button.setChecked(False)

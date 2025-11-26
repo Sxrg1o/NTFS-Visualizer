@@ -171,6 +171,7 @@ PYBIND11_MODULE(bindings, m) {
         .def_readonly("name_length", &AttributeSummary::name_length)
         .def_readonly("flags", &AttributeSummary::flags)
         .def_readonly("custom_name", &AttributeSummary::custom_name)
+        .def_readonly("data_size", &AttributeSummary::data_size)
     ;
 
     py::class_<MFTEntrySummary>(m, "MFTEntrySummary")
@@ -213,6 +214,12 @@ PYBIND11_MODULE(bindings, m) {
                 }
 
                 for(MFTAttr& attr : entry.attrs) {
+                    uint64_t actual_content_size = 0;
+                    if (attr.header.resident_flag == ATTR_RESIDENT) {
+                        actual_content_size = attr.content.resident_attr.size;
+                    } else {
+                        actual_content_size = attr.content.non_resident_attr.actual_size;
+                    }
                     summary.attributes.push_back({
                         attr.header.type,
                         attr.header.attr_id,
@@ -221,7 +228,8 @@ PYBIND11_MODULE(bindings, m) {
                         attr.header.length,
                         attr.header.name_length,
                         attr.header.flags,
-                        get_attr_custom_name(context, &attr, entry.number)
+                        get_attr_custom_name(context, &attr, entry.number),
+                        actual_content_size
                     });
                 }
                 summaries.push_back(summary);
@@ -277,15 +285,16 @@ PYBIND11_MODULE(bindings, m) {
     );
 
     m.def("ntfs_get_raw_attribute_bytes",
-        [](FileSystemContext& context, uint64_t entry_number, uint32_t attr_type, uint64_t attr_id) {
+        [](FileSystemContext& context, uint64_t entry_number, uint32_t attr_type, uint64_t attr_id, uint64_t offset, uint64_t length) {
             MFTEntry entry = read_mft_entry(context, entry_number);
             MFTAttr* attr = find_attribute(entry, attr_type, attr_id);
+            if (!attr) return py::bytes("");
             DataAttr data_attribute_info = read_data_attribute(context, attr, entry.number);
-            std::vector<uint8_t> data = read_data_portion(context, data_attribute_info, 0, data_attribute_info.logical_size, entry.number);
-            return py::bytes(reinterpret_cast<const char*>(data.data()),data.size());
+            std::vector<uint8_t> data = read_data_portion(context, data_attribute_info, offset, length, entry.number);
+            return py::bytes(reinterpret_cast<const char*>(data.data()), data.size());
         },
-        "Decodifica y devuelve el contenido del atributo en bytes.",
-        py::arg("context"), py::arg("entry_number"), py::arg("attr_type"), py::arg("attr_id")
+        "Decodifica y devuelve una porción del contenido del atributo en bytes.",
+        py::arg("context"), py::arg("entry_number"), py::arg("attr_type"), py::arg("attr_id"), py::arg("offset"), py::arg("length")
     );
 
     // Index

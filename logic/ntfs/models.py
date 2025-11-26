@@ -45,6 +45,7 @@ class AttributeSummary:
     name_length: int
     flags: int
     custom_name: str = ""
+    data_size: int = 0
 
 @dataclass
 class MFTEntry:

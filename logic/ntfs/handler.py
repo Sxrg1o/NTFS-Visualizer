@@ -164,7 +164,8 @@ class NTFSHandler:
                         length=attr_summary_cpp.length,
                         name_length=attr_summary_cpp.name_length,
                         flags=attr_summary_cpp.flags,
-                        custom_name=attr_summary_cpp.custom_name
+                        custom_name=attr_summary_cpp.custom_name,
+                        data_size=attr_summary_cpp.data_size
                     ))
                 entries_dto.append(entry_dto)
 
@@ -178,27 +179,21 @@ class NTFSHandler:
 
         try:
             assert self.context is not None
-            raw_bytes = bindings.ntfs_get_raw_attribute_bytes(
-                self.context,
-                entry_number,
-                attr_summary.type_code,
-                attr_summary.attr_id
-            )
-            if raw_bytes is None:
-                raw_bytes = b''
-
             parsed_content = None
             if parser_method:
                 parsed_content = parser_method(entry_number, attr_summary)
+                raw_bytes = self.get_raw_attribute_bytes(entry_number, attr_summary.type_code, attr_summary.attr_id, 0, attr_summary.length)
             else:
-                unparsed_data = UnparsedAttribute(raw_bytes=raw_bytes if raw_bytes else b'')
+                unparsed_data = UnparsedAttribute(raw_bytes=b'')
                 parsed_content = AttributeDetail(
                     summary=attr_summary,
                     attr=unparsed_data
                 )
+                raw_bytes = b''
 
             return {
                 'content': parsed_content,
+                'total_size': attr_summary.data_size,
                 'raw_data': raw_bytes
             }
 
@@ -248,13 +243,13 @@ class NTFSHandler:
             print(f"Error [Logic]: No se pudo obtener el layout de la entrada MFT: {e}")
             return None
 
-    def get_raw_attribute_bytes(self, entry_number, attr_type, attr_id):
+    def get_raw_attribute_bytes(self, entry_number, attr_type, attr_id, offset=0, size=1024):
         try:
             assert self.context is not None
-            return bindings.ntfs_get_raw_attribute_bytes(self.context, entry_number, attr_type, attr_id)
+            return bindings.ntfs_get_raw_attribute_bytes(self.context, entry_number, attr_type, attr_id, offset, size)
         except Exception as e:
             print(f"Error [Logic]: No se pudo obtener los bytes del atributo: {e}")
-            return None
+            return b''
 
     def _parse_standard_info(self, entry_number: int, attr_summary: AttributeSummary) -> AttributeDetail:
         assert self.context is not None
