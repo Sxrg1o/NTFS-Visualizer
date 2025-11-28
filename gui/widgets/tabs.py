@@ -18,6 +18,9 @@ class Tabs(QWidget):
     def setup_views(self, logic_handler):
         self.tab_widget.clear()
 
+        self.data_area_loaded = False
+        self.mft_loaded = False
+
         # BootSector
         self.boot_sector_view = BootSectorTab(logic_handler)
         self.tab_widget.addTab(self.boot_sector_view, "Boot Sector")
