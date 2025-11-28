@@ -201,6 +201,7 @@ class AttributeSummary:
     name_length: int
     flags: int
     custom_name: str
+    data_size: int
 
 class MFTEntrySummary:
     """Summary information for an MFT entry."""
@@ -237,18 +238,18 @@ def ntfs_get_mft_entry_layout(context: FileSystemContext, entry_num: int) -> MFT
     """
     ...
 
-def ntfs_get_raw_attribute_bytes(context: FileSystemContext, entry_number: int, attr_type: int, attr_id: int) -> bytes:
+def ntfs_get_raw_attribute_bytes(context: FileSystemContext, entry_number: int, attr_type: int, attr_id: int, offset: int, length: int) -> bytes:
     """
-    Decode and return the content of an attribute as bytes.
-
+    Decode and return a chunk of the content of an attribute as bytes.
     Args:
         context: The filesystem context
         entry_number: MFT entry number
         attr_type: Attribute type code
         attr_id: Attribute ID
-
+        offset: Start byte offset
+        length: Number of bytes to read
     Returns:
-        Raw content of the attribute as bytes
+        Raw content of the attribute chunk as bytes
     """
     ...
 

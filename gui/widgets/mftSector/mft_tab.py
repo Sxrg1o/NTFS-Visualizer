@@ -50,7 +50,18 @@ class MFTTab(QWidget):
         self.entries_panel.load_initial_data()
 
     def _show_attribute_detail_view(self, entry_data: MFTEntry, attr_detail: dict):
-        self.attribute_detail_view.load_data(entry_data, attr_detail)
+        attr_summary = attr_detail['content'].summary
+
+        def fetcher(offset, size):
+            return self.logic.get_raw_attribute_bytes(
+                entry_data.entry_number,
+                attr_summary.type_code,
+                attr_summary.attr_id,
+                offset,
+                size
+            )
+
+        self.attribute_detail_view.load_data(entry_data, attr_detail, data_fetcher=fetcher)
         self.stacked_widget.setCurrentWidget(self.attribute_detail_view)
 
     def _show_entry_structure_view(self, entry_data: MFTEntry, layout_dto: MFTEntryLayoutDetail):
