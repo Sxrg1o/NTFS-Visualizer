@@ -49,7 +49,6 @@ The graphical interface, connected to the backend via `pybind11`, offers multipl
 
 ### TODO List
 
-* [ ] **Fix Refresh Button**: Presumable a race condition.
 * [ ] **Large Volume Stress Testing**: Conduct comprehensive performance and stability testing using large disk images (1TB+) to identify and resolve potential bottlenecks or memory management issues.
 
 ---
