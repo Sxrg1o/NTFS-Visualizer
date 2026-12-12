@@ -1,65 +1,49 @@
-CXX = g++
-CXXFLAGS = -Wall -Wextra -std=c++17 -g -fPIC
+# Convenience wrapper around CMake
 
-PYTHON = .venv/bin/python3
-PYBIND_INCLUDES = $(shell $(PYTHON) -m pybind11 --includes)
-CXXFLAGS += $(PYBIND_INCLUDES)
+BUILD_DIR ?= build
+BUILD_TYPE ?= RelWithDebInfo
+JOBS ?= $(shell nproc 2>/dev/null || echo 4)
+IMAGE ?=
 
-INCLUDE_PATH = -Iinclude
-MODULE_NAME = bindings
-MODULE_PATH = bindings_lib
-MODULE = $(MODULE_PATH)/$(MODULE_NAME)$(shell $(PYTHON) -m pybind11 --extension-suffix)
+.PHONY: all build configure run inspect test-images check clean help
 
-CORE_SRCS = $(wildcard src/core/*.cpp)
-NTFS_SRCS = $(wildcard src/fs_modules/ntfs/*.cpp)
-API_SRC = $(wildcard src/bindings/*.cpp)
+all: build run
 
-SRCS = $(CORE_SRCS) $(NTFS_SRCS) $(API_SRC)
+configure:
+	cmake -S . -B $(BUILD_DIR) -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
 
-OBJ_DIR = bindings_lib/obj
-OBJS = $(addprefix $(OBJ_DIR)/, $(notdir $(SRCS:.cpp=.o)))
-
-.PHONY: all c-build run clean venv help
-
-all: c-build run
-
-c-build: $(MODULE)
-	@echo "Compiled in $(MODULE_PATH)/"
-
-$(MODULE): $(OBJS)
-	$(CXX) $(CXXFLAGS) -shared -o $@ $^
-
-$(OBJ_DIR)/%.o: src/core/%.cpp
-	@mkdir -p $(OBJ_DIR)
-	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
-
-$(OBJ_DIR)/%.o: src/fs_modules/ntfs/%.cpp
-	@mkdir -p $(OBJ_DIR)
-	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
-
-$(OBJ_DIR)/%.o: src/bindings/%.cpp
-	@mkdir -p $(OBJ_DIR)
-	$(CXX) $(CXXFLAGS) $(INCLUDE_PATH) -c $< -o $@
+build: configure
+	cmake --build $(BUILD_DIR) -j $(JOBS)
 
 run:
-	PYTHONPATH=.:$(MODULE_PATH) $(PYTHON) gui/main_window.py
+	./$(BUILD_DIR)/ntfs_visualizer $(IMAGE)
+
+# Example: make inspect IMAGE=disk.img ARGS="entry 5"
+inspect:
+	./$(BUILD_DIR)/ntfs_inspect $(IMAGE) $(ARGS)
+
+# Test images (one per scenario): make test-images [SCENARIOS="basic fragmented"]
+SCENARIOS ?= all
+test-images:
+	tests/make_test_images.sh $(SCENARIOS)
+
+# Compare the parser with the manifests and The Sleuth Kit: make check [IMAGES="x.img"]
+IMAGES ?= $(wildcard tests/images/*.img)
+check: build
+	tests/check_image.sh --inspect $(BUILD_DIR)/ntfs_inspect $(IMAGES)
 
 clean:
-	rm -rf $(OBJ_DIR) $(MODULE)
-	find . -type d -name "__pycache__" -exec rm -rf {} +
-
-venv:
-	python3 -m venv .venv
-	$(PYTHON) -m pip install --upgrade pip
-	$(PYTHON) -m pip install pybind11 PyQt6
+	rm -rf $(BUILD_DIR)
 
 help:
 	@echo "Usage: make [option]"
 	@echo ""
 	@echo "Options:"
-	@echo "  all        - Compile C++ and runs the GUI."
-	@echo "  c-build    - Just compile C++."
-	@echo "  run        - Just runs GUI (it assumes it's already compiled)."
-	@echo "  clean      - Deletes generated files."
-	@echo "  venv       - Creates virtual environment and installs dependencies."
+	@echo "  all        - Build and run the GUI."
+	@echo "  build      - Configure (CMake) and compile everything."
+	@echo "  run        - Run the GUI (optionally: make run IMAGE=disk.img)."
+	@echo "  inspect    - Run the CLI inspector: make inspect IMAGE=disk.img ARGS=\"info\"."
+	@echo "  test-images - Create the test images in tests/images (SCENARIOS=\"basic ...\")."
+	@echo "  check      - Check the parser on the test images (IMAGES=\"disk.img ...\")."
+	@echo "  clean      - Delete the build directory."
 	@echo "  help       - Shows this."

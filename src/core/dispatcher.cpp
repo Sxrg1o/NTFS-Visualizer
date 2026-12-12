@@ -1,11 +1,12 @@
 #include "fs_analyzer/core/dispatcher.h"
+
 #include "fs_analyzer/core/read.h"
 #include "fs_analyzer/ntfs/ntfs_structures.h"
 
-std::unique_ptr<FileSystemContext> create_context(const std::string &file_path, bool is_partition) {
+std::unique_ptr<FileSystemContext> create_context(const std::string& file_path, bool is_partition) {
     auto context = std::make_unique<FileSystemContext>();
     context->reader = ReaderFactory::createReader(is_partition);
-    if(!context->reader->open(file_path)) {
+    if (!context->reader->open(file_path)) {
         return nullptr;
     }
 
@@ -16,14 +17,14 @@ std::unique_ptr<FileSystemContext> create_context(const std::string &file_path, 
 }
 
 FSType identify_filesystem(FileSystemContext& context) {
-    if(!context.reader) return FSType::FS_UNKNOWN;
+    if (!context.reader) return FSType::FS_UNKNOWN;
 
-    context.reader->seek(3, false);
-    uint64_t oem_name;
-    context.reader->read(reinterpret_cast<uint8_t*>(&oem_name), sizeof(oem_name));
-    context.reader->seek(0, false);
+    uint64_t oem_name = 0;
+    if (!context.reader->read_exact(3, reinterpret_cast<uint8_t*>(&oem_name), sizeof(oem_name))) {
+        return FSType::FS_UNKNOWN;
+    }
 
-    if(oem_name == NTFS_MAGIC) {
+    if (oem_name == NTFS_MAGIC) {
         context.type = FSType::FS_NTFS;
         context.metadata.emplace<NTFSImage>();
         return FSType::FS_NTFS;

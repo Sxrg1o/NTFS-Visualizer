@@ -1,104 +1,103 @@
-#include <vector>
-
 #include "fs_analyzer/ntfs/clusterProc.h"
-#include "fs_analyzer/core/context.h"
-#include "fs_analyzer/ntfs/ntfs_structures.h"
-#include "fs_analyzer/ntfs/entryProc.h"
+
+#include <algorithm>
+
 #include "fs_analyzer/ntfs/attrProc.h"
 
 /*****  Reading cluster info  *****/
 
-// Checking cluster status (BAD, FREE, USED) in a chunk
+namespace {
+
+// Popcount of a byte without relying on compiler builtins
+uint8_t bits_set(uint8_t v) {
+    uint8_t count = 0;
+    while (v) { v &= static_cast<uint8_t>(v - 1); count++; }
+    return count;
+}
+
+} // namespace
+
+uint64_t cluster_chunk_count(FileSystemContext& context) {
+    const auto& image_meta = std::get<NTFSImage>(context.metadata);
+    return (image_meta.total_clusters + CLUSTERS_X_CHUNK - 1) / CLUSTERS_X_CHUNK;
+}
+
+// Checking cluster status (BAD, FREE, USED) in a chunk of CLUSTERS_X_CHUNK clusters
 ClusterStatus analyze_clusters(FileSystemContext& context, uint64_t chunk) {
     ClusterStatus status;
-    auto &image_meta = std::get<NTFSImage>(context.metadata);
-    uint64_t bytes_per_chunk = (image_meta.boot_sector_info.sectors_x_cluster * image_meta.boot_sector_info.bytes_x_sector / 8) / 4; // Reading cluster-sized chunks
+    const auto& image_meta = std::get<NTFSImage>(context.metadata);
 
-    // Read $Bitmap file
-    MFTEntry bitmap_entry = read_mft_entry(context, MDF_BITMAP);
-    MFTAttr* data_attr = find_attribute(bitmap_entry, ATTR_DATA, 0);
-    DataAttr bitmap_data = read_data_attribute(context, data_attr, MDF_BITMAP);
+    const uint64_t chunks = cluster_chunk_count(context);
+    if (chunks == 0) return status;
+    if (chunk >= chunks) chunk = chunks - 1;
 
-    uint64_t max_chunks = bitmap_data.logical_size / bytes_per_chunk; // This is how much clusters there are in bitmap non-resident $Data Attribute
+    // Only clusters that really exist: the bitmap is padded to a multiple of 8 bytes
+    const uint64_t start_cluster = chunk * CLUSTERS_X_CHUNK;
+    const uint64_t end_cluster = std::min<uint64_t>(start_cluster + CLUSTERS_X_CHUNK, image_meta.total_clusters);
+    status.start_cluster = start_cluster;
+    status.clusters.assign(end_cluster - start_cluster, ClusterStatus::FREE);
 
-    // If too much... read last chunk
-    if (chunk >= max_chunks) {
-        std::cout << "Limit reached" << std::endl;
-        chunk = max_chunks - 1;
-    }
+    // $Bitmap: bit n of the stream is cluster n
+    const uint64_t start_byte = start_cluster / 8;
+    const uint64_t end_byte = (end_cluster + 7) / 8;
+    std::vector<uint8_t> bitmap = read_data_portion(context, image_meta.volume_bitmap, start_byte, end_byte - start_byte);
 
-    uint64_t start_byte = chunk * bytes_per_chunk;
-    uint64_t end_byte = std::min(start_byte + bytes_per_chunk, bitmap_data.logical_size);
-    uint64_t bytes_this_chunk = end_byte - start_byte;
-    uint64_t clusters_this_chunk = bytes_this_chunk * 8;
-
-    uint64_t start_cluster = start_byte * 8;
-    uint64_t end_cluster = end_byte * 8;
-
-    // Reading $DATA from the bitmap
-    std::vector<uint8_t> bitmap_portion = read_data_portion(context, bitmap_data, start_byte, bytes_this_chunk, MDF_BITMAP);
-
-    if (bitmap_portion.empty()) {
-        status.clusters.resize(clusters_this_chunk, ClusterStatus::FREE);
-        return status;
-    }
-    status.clusters.resize(clusters_this_chunk);
-
-    for (uint64_t i = 0; i < clusters_this_chunk; i++) {
-        uint64_t current_cluster = start_cluster + i;
-        uint64_t byte_pos = (current_cluster / 8) - start_byte;
-        uint8_t bit_pos = current_cluster % 8;
-
-        bool is_allocated = (bitmap_portion[byte_pos] & (1 << bit_pos)) != 0;
-        status.clusters[i] = is_allocated ? ClusterStatus::USED : ClusterStatus::FREE;
-    }
-
-    // Reading $BadClus file to check BAD clusters
-    MFTEntry bad_clus_entry = read_mft_entry(context, MDF_BADCL);
-    MFTAttr* bad_clus_attr = find_attribute(bad_clus_entry, ATTR_DATA, 2);
-    DataAttr bad_clus_data = read_data_attribute(context, bad_clus_attr, MDF_BADCL);
-
-    uint64_t absolute_cluster = 0;
-    uint64_t physical_cluster = 0;
-
-    for (const auto& run : bad_clus_data.runs) {
-        if (run.cluster_count == 0) continue;       // Ignore sparse runs ($BadClus's $DATA -> $Bad attribute is sparse)
-
-        if (run.cluster_offset != 0) {
-            physical_cluster += run.cluster_offset;
-            uint64_t run_start = physical_cluster;
-            uint64_t run_end = run_start + run.cluster_count;
-
-            if (run_start < end_cluster && run_end > start_cluster) {
-                uint64_t intersection_start = std::max(run_start, start_cluster);
-                uint64_t intersection_end = std::min(run_end, end_cluster);
-
-                for (uint64_t cluster = intersection_start; cluster < intersection_end; cluster++) {
-                    uint64_t index = cluster - start_cluster;
-                    if (index < status.clusters.size()) {
-                        status.clusters[index] = ClusterStatus::BAD;
-                    }
-                }
-            }
+    for (uint64_t cluster = start_cluster; cluster < end_cluster; cluster++) {
+        const uint64_t byte_index = cluster / 8 - start_byte;
+        if (byte_index >= bitmap.size()) break;
+        if ((bitmap[byte_index] >> (cluster % 8)) & 1) {
+            status.clusters[cluster - start_cluster] = ClusterStatus::USED;
         }
-        absolute_cluster += run.cluster_count;
+    }
+
+    // $BadClus:$Bad: real (non-sparse) runs map bad clusters; LCNs are absolute
+    for (const DataRun& run : image_meta.bad_cluster_runs) {
+        const uint64_t run_start = static_cast<uint64_t>(run.cluster_offset);
+        const uint64_t run_end = run_start + run.cluster_count;
+        const uint64_t from = std::max(run_start, start_cluster);
+        const uint64_t to = std::min(run_end, end_cluster);
+        for (uint64_t cluster = from; cluster < to; cluster++) {
+            status.clusters[cluster - start_cluster] = ClusterStatus::BAD;
+        }
     }
 
     return status;
 }
 
-// Getting raw cluster info
-std::vector<uint8_t> read_raw_cluster(FileSystemContext& context, uint64_t cluster_number) {
-    auto &image_meta = std::get<NTFSImage>(context.metadata);
-    uint64_t cluster_size = image_meta.boot_sector_info.bytes_x_sector * image_meta.boot_sector_info.sectors_x_cluster;
-    uint64_t offset = cluster_number * cluster_size;
+ClusterTotals count_clusters(FileSystemContext& context) {
+    const auto& image_meta = std::get<NTFSImage>(context.metadata);
+    ClusterTotals totals;
+    const uint64_t total = image_meta.total_clusters;
+    const uint64_t bitmap_bytes = (total + 7) / 8;
+    const uint64_t block = 1 << 20;   // 1 MiB of bitmap = 8M clusters per read
 
-    std::vector<uint8_t> data;
-
-    if (context.reader->seek(offset, false) >= 0) {
-        data.resize(cluster_size);
-        context.reader->read(data.data(), cluster_size);
+    for (uint64_t offset = 0; offset < bitmap_bytes; offset += block) {
+        std::vector<uint8_t> bitmap = read_data_portion(context, image_meta.volume_bitmap, offset,
+                                                        std::min(block, bitmap_bytes - offset));
+        for (size_t i = 0; i < bitmap.size(); i++) {
+            uint8_t byte = bitmap[i];
+            const uint64_t first_cluster = (offset + i) * 8;
+            if (first_cluster + 8 > total) {   // Ignore padding bits past the last cluster
+                byte &= static_cast<uint8_t>((1u << (total - first_cluster)) - 1);
+            }
+            totals.used += bits_set(byte);
+        }
     }
 
+    for (const DataRun& run : image_meta.bad_cluster_runs) totals.bad += run.cluster_count;
+    totals.used = totals.used >= totals.bad ? totals.used - totals.bad : 0;   // Bad clusters are also marked in $Bitmap
+    totals.free = total - totals.used - totals.bad;
+    return totals;
+}
+
+// Getting raw cluster info
+std::vector<uint8_t> read_raw_cluster(FileSystemContext& context, uint64_t cluster_number) {
+    const auto& image_meta = std::get<NTFSImage>(context.metadata);
+    std::vector<uint8_t> data;
+    if (cluster_number >= image_meta.total_clusters) return data;
+
+    data.resize(image_meta.cluster_size);
+    const int64_t got = context.reader->read_at(cluster_number * image_meta.cluster_size, data.data(), data.size());
+    data.resize(got > 0 ? static_cast<size_t>(got) : 0);
     return data;
 }

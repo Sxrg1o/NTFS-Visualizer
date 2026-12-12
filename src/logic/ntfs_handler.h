@@ -1,0 +1,54 @@
+#pragma once
+
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "fs_analyzer/core/context.h"
+#include "logic/models.h"
+
+namespace logic {
+
+// Facade over the parsing core: every method returns ready-to-display models.
+// Methods are serialized with a mutex so the handler can be used from worker threads.
+class NtfsHandler {
+public:
+    // Opens and validates an image (or a raw partition when `is_partition`).
+    // Returns nullptr and fills `error` on failure.
+    static std::unique_ptr<NtfsHandler> open(const std::string& path, bool is_partition, std::string* error);
+
+    const std::string& path() const { return path_; }
+    bool is_partition() const { return is_partition_; }
+
+    BootSectorInfo boot_sector_info();
+    DataAreaInfo data_area_info();
+    ClusterChunk cluster_chunk(uint64_t page);
+    std::vector<uint8_t> raw_cluster_bytes(uint64_t cluster_number);
+
+    uint64_t mft_entry_count();
+    // Allocated entries starting at `start_entry`; second = slots examined
+    std::pair<std::vector<MFTEntrySummary>, size_t> mft_entries_paginated(uint64_t start_entry, int count);
+    std::optional<MFTEntrySummary> mft_entry_summary(uint64_t entry_number);
+
+    AttributeDetail parsed_attribute_detail(uint64_t entry_number, const AttributeSummary& attr);
+    std::vector<uint8_t> raw_attribute_bytes(uint64_t mft_entry, uint32_t type, uint16_t attr_id,
+                                             uint64_t offset, uint64_t size);
+    std::optional<MFTEntryLayout> mft_entry_layout(uint64_t entry_number);
+    std::unique_ptr<IndexTreeDisplayNode> index_tree(uint64_t entry_number, const std::string& name);
+
+private:
+    NtfsHandler() = default;
+    MFTEntrySummary build_summary(MFTEntry& entry);
+    std::vector<AttributeField> parse_fields(uint32_t type, const std::vector<uint8_t>& data);
+
+    std::unique_ptr<FileSystemContext> context_;
+    std::string path_;
+    bool is_partition_ = false;
+    DataAreaInfo data_area_;
+    std::mutex mutex_;
+};
+
+} // namespace logic

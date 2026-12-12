@@ -1,127 +1,170 @@
-#include <vector>
-#include <cstdint>
-
-#include "fs_analyzer/utils/StructReader.h"
-#include "fs_analyzer/core/read.h"
-#include "fs_analyzer/ntfs/ntfs_structures.h"
 #include "fs_analyzer/ntfs/entryProc.h"
+
+#include <algorithm>
+#include <cstring>
+
 #include "fs_analyzer/ntfs/attrProc.h"
+#include "fs_analyzer/utils/StructReader.h"
 
-// Reading an attribute from a reader
-MFTAttr read_attribute(FileSystemContext& context) {
-    MFTAttr attr;
-    MFTAttrHeader header;
+/*****  Fixups (update sequence array)  *****/
 
-    if (!StructReader::read(header, context.reader.get())) {
-        std::cerr << "Error reading file/partition" << std::endl;
-        return {};
+// Every 512-byte block of a protected record ends with the update sequence
+// number (USN); the real two bytes are saved in the array at usa_offset.
+bool apply_fixup(std::vector<uint8_t>& record, uint16_t usa_offset, uint16_t usa_count) {
+    if (usa_count < 2) return false;
+    const size_t sectors = static_cast<size_t>(usa_count) - 1;
+    if (static_cast<size_t>(usa_offset) + static_cast<size_t>(usa_count) * 2 > record.size()) return false;
+    if (sectors * NTFS_FIXUP_BLOCK > record.size()) return false;
+
+    const uint16_t usn = StructReader::u16(record.data() + usa_offset);
+    bool ok = true;
+    for (size_t i = 1; i <= sectors; i++) {
+        uint8_t* sector_end = record.data() + i * NTFS_FIXUP_BLOCK - 2;
+        if (StructReader::u16(sector_end) != usn) ok = false;
+        std::memcpy(sector_end, record.data() + usa_offset + i * 2, 2);
     }
-    if(header.resident_flag == ATTR_RESIDENT) {
-        // If resident
-        if(!StructReader::read(attr.content.resident_attr, context.reader.get())) {
-            std::cerr << "Error reading file/partition" << std::endl;
-            return {};
-        }
-    } else {
-        // If non-resident
-        if(!StructReader::read(attr.content.non_resident_attr, context.reader.get())) {
-            std::cerr << "Error reading file/partition" << std::endl;
-            return {};
-        }
+    return ok;
+}
+
+/*****  MFT entries  *****/
+
+uint64_t mft_entry_offset(const NTFSImage& image_meta, uint64_t number) {
+    return number * image_meta.entry_size;
+}
+
+uint64_t mft_entry_count(FileSystemContext& context) {
+    const auto& image_meta = std::get<NTFSImage>(context.metadata);
+    if (!image_meta.mft_loaded || image_meta.entry_size == 0) return 0;
+    return image_meta.mft_data.logical_size / image_meta.entry_size;
+}
+
+static std::vector<uint8_t> read_raw_entry(FileSystemContext& context, uint64_t number) {
+    const auto& image_meta = std::get<NTFSImage>(context.metadata);
+    std::vector<uint8_t> raw;
+
+    if (!image_meta.mft_loaded) {
+        // Bootstrap: the first entries are always at the beginning of the MFT
+        raw.resize(image_meta.entry_size);
+        const uint64_t offset = image_meta.boot_sector_info.cluster_MFT_start * image_meta.cluster_size
+                              + mft_entry_offset(image_meta, number);
+        if (!context.reader->read_exact(offset, raw.data(), raw.size())) raw.clear();
+        return raw;
     }
-    attr.header = header;
-    return attr;
+
+    const uint64_t offset = mft_entry_offset(image_meta, number);
+    if (offset + image_meta.entry_size > image_meta.mft_data.logical_size) return raw;
+    raw = read_data_portion(context, image_meta.mft_data, offset, image_meta.entry_size);
+    if (raw.size() != image_meta.entry_size) raw.clear();
+    return raw;
+}
+
+MFTEntry parse_mft_entry(std::vector<uint8_t> raw, uint64_t number) {
+    MFTEntry entry;
+    entry.number = number;
+    entry.raw = std::move(raw);
+    const size_t entry_size = entry.raw.size();
+
+    if (!StructReader::from_bytes(entry.header, entry.raw)) return entry;
+    if (entry.header.signature != MFT_MAGIC) return entry;
+
+    entry.fixup_ok = apply_fixup(entry.raw, entry.header.fixup_off, entry.header.fixup_entries);
+    StructReader::from_bytes(entry.header, entry.raw); // Header bytes are never touched by fixups, but stay safe
+
+    // Attributes live in [first_attr_off, used_size)
+    size_t limit = entry.header.used_size;
+    if (limit == 0 || limit > entry_size) limit = entry_size;
+    size_t offset = entry.header.first_attr_off;
+
+    while (offset + sizeof(uint32_t) <= limit) {
+        const uint32_t type = StructReader::u32(entry.raw.data() + offset);
+        if (type == END_OF_ENTRY) break;
+
+        MFTAttr attr;
+        if (!StructReader::from_bytes(attr.header, entry.raw, offset)) break;
+        // A zero or out-of-bounds length would loop forever or read garbage
+        if (attr.header.length < sizeof(MFTAttrHeader) || offset + attr.header.length > limit) break;
+
+        const size_t body = offset + sizeof(MFTAttrHeader);
+        const size_t attr_end = offset + attr.header.length;
+        if (attr.header.resident_flag == ATTR_RESIDENT) {
+            if (body + sizeof(ResidentData) > attr_end) break;
+            StructReader::from_bytes(attr.content.resident_attr, entry.raw, body);
+        } else {
+            if (body + sizeof(NonResidentData) > attr_end) break;
+            StructReader::from_bytes(attr.content.non_resident_attr, entry.raw, body);
+        }
+
+        if (attr.header.name_length > 0) {
+            const size_t name_start = offset + attr.header.name_off;
+            const size_t name_bytes = static_cast<size_t>(attr.header.name_length) * 2;
+            if (name_start + name_bytes <= attr_end) {
+                attr.name = utf16le_to_utf8(entry.raw.data() + name_start, name_bytes);
+            }
+        }
+
+        attr.offset = static_cast<uint32_t>(offset);
+        entry.attrs.push_back(attr);
+        offset = attr_end;
+    }
+
+    const uint64_t allocated = entry.header.alloc_size ? std::min<uint64_t>(entry.header.alloc_size, entry_size) : entry_size;
+    entry.free_space = allocated > limit ? allocated - limit : 0;
+    entry.valid = true;
+    return entry;
 }
 
 // Read an MFT entry by its number
 MFTEntry read_mft_entry(FileSystemContext& context, uint64_t number) {
-    MFTEntry entry;
-    MFTEntryHeader header;
-    auto& image_meta = std::get<NTFSImage>(context.metadata);
-    // Offset to start of entry
-    uint64_t offset = image_meta.boot_sector_info.cluster_MFT_start *
-        image_meta.boot_sector_info.bytes_x_sector * image_meta.boot_sector_info.sectors_x_cluster + number * image_meta.entry_size;
-    uint64_t size;
-    entry.number = number;
-    context.reader->seek(offset, false);
-    if (!StructReader::read(header, context.reader.get())) {
-        std::cerr << "Error reading file/partition" << std::endl;
-        return {};
-    }
-    entry.header = header;
-    context.reader->seek(offset + header.first_attr_off, false);
-    offset += header.first_attr_off;
-    size = header.first_attr_off;
-
-    while(true) {
-        MFTAttr attr = read_attribute(context);
-        attr.offset = offset - image_meta.boot_sector_info.cluster_MFT_start *
-            image_meta.boot_sector_info.bytes_x_sector * image_meta.boot_sector_info.sectors_x_cluster - number * image_meta.entry_size;
-        // Check if it's the last attribute (END_OF_ENTRY)
-        if(attr.header.type == END_OF_ENTRY) break;
-        context.reader->seek(offset + attr.header.length, false);
-        entry.attrs.push_back(attr);
-        offset += attr.header.length;
-        size += attr.header.length;
-    }
-    entry.free_space = image_meta.entry_size - size;
-
-    return entry;
+    return parse_mft_entry(read_raw_entry(context, number), number);
 }
 
 // Getting allocated entries
 std::vector<bool> get_entries_status(FileSystemContext& context, uint64_t start, uint64_t count) {
-    MFTEntry mft_entry = read_mft_entry(context, 0);
-    MFTAttr* bitmap_attr = find_attribute(mft_entry, ATTR_BITMAP, 0);
-    DataAttr bitmap_data = read_data_attribute(context, bitmap_attr, 0);
-
-    uint64_t start_byte = start / 8;
-    uint64_t chunk = start_byte / 200;
-    auto bitmap_chunk = read_data_portion(context, bitmap_data, chunk * 200, 200, 0);
-
+    const auto& image_meta = std::get<NTFSImage>(context.metadata);
     std::vector<bool> status;
 
-    for (uint64_t i = 0; i < count && (i + start) < bitmap_data.logical_size * 8; i++) {
-        uint64_t absolute_bit = start + i;
-        uint64_t byte_needed = absolute_bit / 8;
-        uint64_t chunk_needed = byte_needed / 200;
+    const uint64_t total_entries = std::min<uint64_t>(mft_entry_count(context), image_meta.mft_bitmap.logical_size * 8);
+    if (start >= total_entries || count == 0) return status;
+    count = std::min<uint64_t>(count, total_entries - start);
 
-        if (chunk_needed != chunk) {
-            chunk = chunk_needed;
-            bitmap_chunk = read_data_portion(context, bitmap_data, chunk * 200, 200, 0);
-        }
+    const uint64_t first_byte = start / 8;
+    const uint64_t last_byte = (start + count - 1) / 8;
+    std::vector<uint8_t> bitmap = read_data_portion(context, image_meta.mft_bitmap, first_byte, last_byte - first_byte + 1);
 
-        uint64_t byte_in_chunk = byte_needed % 200;
-        uint64_t bit_in_byte = absolute_bit % 8;
-
-        if (byte_in_chunk < bitmap_chunk.size()) {
-            status.push_back((bitmap_chunk[byte_in_chunk] & (1 << bit_in_byte)) != 0);
-        }
+    status.reserve(count);
+    for (uint64_t i = 0; i < count; i++) {
+        const uint64_t bit = start + i;
+        const uint64_t byte_index = bit / 8 - first_byte;
+        if (byte_index >= bitmap.size()) break;
+        status.push_back((bitmap[byte_index] >> (bit % 8)) & 1);
     }
-
     return status;
 }
 
-// Reading MTF entries
+// Reading MFT entries
 std::pair<std::vector<MFTEntry>, size_t> read_entries(FileSystemContext& context, uint64_t start, int count) {
     std::vector<MFTEntry> entries;
     if (count <= 0) return {entries, 0};
-    entries.reserve(count);
-    uint64_t current_search_index = start;
-    const size_t CHUNK_SIZE = 256;
+    entries.reserve(static_cast<size_t>(count));
 
-    while (entries.size() < count) {
-        auto statuses = get_entries_status(context, current_search_index, CHUNK_SIZE);
+    uint64_t current = start;
+    const size_t CHUNK_SIZE = 1024;
+
+    while (entries.size() < static_cast<size_t>(count)) {
+        auto statuses = get_entries_status(context, current, CHUNK_SIZE);
         if (statuses.empty()) break;
 
         for (size_t i = 0; i < statuses.size(); ++i) {
-            if (statuses[i]) {
-                entries.push_back(read_mft_entry(context, current_search_index + i));
-                if (entries.size() == count) return {entries, current_search_index + i + 1 - start};
+            if (!statuses[i]) continue;
+            MFTEntry entry = read_mft_entry(context, current + i);
+            if (!entry.valid) continue;   // Allocated in the bitmap but unreadable
+            entries.push_back(std::move(entry));
+            if (entries.size() == static_cast<size_t>(count)) {
+                return {entries, current + i + 1 - start};
             }
         }
-        current_search_index += statuses.size();
+        current += statuses.size();
     }
 
-    return {entries, current_search_index - start};
+    return {entries, current - start};
 }
