@@ -1,9 +1,9 @@
 #pragma once
 
-#include <variant>
 #include <memory>
-#include "fs_analyzer/core/read.h"
+#include <variant>
 
+#include "fs_analyzer/core/read.h"
 #include "fs_analyzer/ntfs/ntfs_structures.h"
 
 enum class FSType {
@@ -15,6 +15,6 @@ using FSMetadata = std::variant<NTFSImage>;
 
 struct FileSystemContext {
     std::unique_ptr<Reader> reader;
-    FSType type;
+    FSType type = FSType::FS_UNKNOWN;
     FSMetadata metadata;
 };

@@ -1,0 +1,91 @@
+cmake_minimum_required(VERSION 3.19)
+project(NTFSVisualizer VERSION 2.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
+endif()
+
+option(NTFS_BUILD_GUI "Build the Qt graphical interface" ON)
+option(NTFS_BUILD_TOOLS "Build the command line inspector" ON)
+option(NTFS_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer (GCC/Clang)" OFF)
+
+if(MSVC)
+    add_compile_options(/W4 /utf-8)
+else()
+    add_compile_options(-Wall -Wextra)
+    if(NTFS_SANITIZE)
+        add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+        add_link_options(-fsanitize=address,undefined)
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# Parsing core (no Qt dependency)
+# ---------------------------------------------------------------------------
+add_library(fs_analyzer STATIC
+    src/core/read.cpp
+    src/core/dispatcher.cpp
+    src/fs_modules/ntfs/attrProc.cpp
+    src/fs_modules/ntfs/bootProc.cpp
+    src/fs_modules/ntfs/clusterProc.cpp
+    src/fs_modules/ntfs/entryProc.cpp
+    src/fs_modules/ntfs/idxProc.cpp
+    # Application logic: turns parser structures into view models
+    src/logic/ntfs_handler.cpp
+)
+target_include_directories(fs_analyzer PUBLIC include src)
+
+# ---------------------------------------------------------------------------
+# Command line inspector
+# ---------------------------------------------------------------------------
+if(NTFS_BUILD_TOOLS)
+    add_executable(ntfs_inspect tools/ntfs_inspect.cpp)
+    target_link_libraries(ntfs_inspect PRIVATE fs_analyzer)
+endif()
+
+# ---------------------------------------------------------------------------
+# Qt 6 GUI
+# ---------------------------------------------------------------------------
+if(NTFS_BUILD_GUI)
+    find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets Concurrent)
+    qt_standard_project_setup()
+
+    qt_add_executable(ntfs_visualizer WIN32
+        gui/main.cpp
+        gui/main_window.cpp gui/main_window.h
+        gui/utils/format.cpp gui/utils/format.h
+        gui/widgets/menubar.cpp gui/widgets/menubar.h
+        gui/widgets/welcome.cpp gui/widgets/welcome.h
+        gui/widgets/tabs.cpp gui/widgets/tabs.h
+        gui/widgets/common/loading_screen.cpp gui/widgets/common/loading_screen.h
+        gui/widgets/common/hex_view.cpp gui/widgets/common/hex_view.h
+        gui/widgets/common/flag_color_delegate.cpp gui/widgets/common/flag_color_delegate.h
+        gui/widgets/common/pagination.cpp gui/widgets/common/pagination.h
+        gui/widgets/bootSector/boot_sector.cpp gui/widgets/bootSector/boot_sector.h
+        gui/widgets/dataSector/cluster_map.cpp gui/widgets/dataSector/cluster_map.h
+        gui/widgets/dataSector/stats_panel.cpp gui/widgets/dataSector/stats_panel.h
+        gui/widgets/dataSector/data_area.cpp gui/widgets/dataSector/data_area.h
+        gui/widgets/mftSector/mft_tab.cpp gui/widgets/mftSector/mft_tab.h
+        gui/widgets/mftSector/mft_entries_panel.cpp gui/widgets/mftSector/mft_entries_panel.h
+        gui/widgets/mftSector/mft_attributes_panel.cpp gui/widgets/mftSector/mft_attributes_panel.h
+        gui/widgets/mftSector/views/attribute_view.cpp gui/widgets/mftSector/views/attribute_view.h
+        gui/widgets/mftSector/views/index/index_tree_model.cpp gui/widgets/mftSector/views/index/index_tree_model.h
+        gui/widgets/mftSector/views/index/index_view.cpp gui/widgets/mftSector/views/index/index_view.h
+        gui/widgets/mftSector/views/index/node_visualizer.cpp gui/widgets/mftSector/views/index/node_visualizer.h
+        gui/widgets/mftSector/views/structured/mft_block_visualizer.cpp gui/widgets/mftSector/views/structured/mft_block_visualizer.h
+        gui/widgets/mftSector/views/structured/mft_detail_inspector.cpp gui/widgets/mftSector/views/structured/mft_detail_inspector.h
+        gui/widgets/mftSector/views/structured/special_structure_widgets.cpp gui/widgets/mftSector/views/structured/special_structure_widgets.h
+        gui/widgets/mftSector/views/structured/structured_view.cpp gui/widgets/mftSector/views/structured/structured_view.h
+    )
+    qt_add_resources(ntfs_visualizer "assets"
+        PREFIX "/"
+        BASE gui
+        FILES gui/assets/styles.css
+    )
+    target_include_directories(ntfs_visualizer PRIVATE gui)
+    target_link_libraries(ntfs_visualizer PRIVATE fs_analyzer Qt6::Widgets Qt6::Concurrent)
+endif()

@@ -1,15 +1,17 @@
 #pragma once
 
-#include "fs_analyzer/ntfs/ntfs_structures.h"
-#include "fs_analyzer/core/read.h"
-#include "fs_analyzer/ntfs/entryProc.h"
-#include "fs_analyzer/ntfs/clusterProc.h"
+#include <string>
+#include <vector>
 
-IdxRootHead read_index_root_header(FileSystemContext&, MFTAttr*, uint64_t);
-IdxNodeHead get_index_node_header(FileSystemContext&);
-IdxEntryHead get_index_entry_header(FileSystemContext&);
-IdxEntry get_index_entry(FileSystemContext&, bool, std::string);
-IdxNode get_index_node(FileSystemContext&, bool, std::string, std::vector<uint8_t>*, uint64_t);
-IdxRecord get_index_record(FileSystemContext&, MFTAttr*, uint64_t, uint64_t, std::string);
-IdxRoot get_index(FileSystemContext&, uint64_t, std::string);
+#include "fs_analyzer/core/context.h"
+#include "fs_analyzer/ntfs/ntfs_structures.h"
+
+// Parses the node that starts at `node_offset` of `buffer` (an $INDEX_ROOT value or an INDX record)
+IdxNode parse_index_node(const std::vector<uint8_t>& buffer, size_t node_offset, bool is_directory);
+// Reads the INDX record at `vcn` of an $INDEX_ALLOCATION stream
+IdxRecord get_index_record(FileSystemContext&, const DataAttr& index_alloc, uint64_t vcn,
+                           uint32_t record_size, bool is_directory);
+// Builds the full B-tree of the index called `name` ("$I30", "$SDH", ...) of an MFT entry.
+// An empty name selects the first $INDEX_ROOT of the entry.
+IdxRoot get_index(FileSystemContext&, uint64_t entry_number, const std::string& name);
 std::string get_file_name_from_idxentry(const std::vector<uint8_t>&);

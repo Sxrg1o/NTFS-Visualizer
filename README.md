@@ -1,12 +1,12 @@
 # NTFS Visualizer
 
-> A read-only, educational viewer for analyzing the internal structures of the NTFS file system from a disk image, featuring a low-level C++ parser and a PyQt6 graphical interface.
+> A read-only, educational viewer for analyzing the internal structures of the NTFS file system from a disk image, written entirely in C++: a low-level parser and a Qt 6 graphical interface.
 
 ---
 
 ### Project Status
 
-**Functional.** The C++ parsing core and the graphical interface is finished.
+**Functional.** The C++ parsing core and the graphical interface are finished. The parser is checked against The Sleuth Kit (`fsstat`, `istat`, `icat`, `fls`) on test images with fragmented files, a fragmented `$MFT`, sparse files, `$ATTRIBUTE_LIST` and multi-level directory B-trees.
 
 ---
 
@@ -18,32 +18,46 @@ The purpose of this project is to provide an **educational tool** that simplifie
 
 ### Key Features
 
-The application is divided into a C++ parsing engine and an intuitive Python-based user interface.
+The application is divided into a C++ parsing engine, a logic layer that turns parser structures into view models, and a Qt 6 user interface.
 
-#### **Parser (C++)**
+#### **Parser (C++17)**
 The parsing engine is capable of interpreting the following fundamental NTFS structures:
-* **Volume Boot Record ($Boot):** Parses the boot sector to obtain vital volume parameters.
-* **Master File Table ($MFT):** Performs a full parse of the MFT, correctly handling File Record Segments (FRS) and resolving extended references via the `$AttributeList` attribute.
-* **File Attributes:** Differentiates between **resident** and **non-resident** attributes, processing data runs to map Virtual Cluster Numbers (VCNs) to Logical Cluster Numbers (LCNs), including support for sparse files.
-* **Indexes (B-Trees):** Interprets the B-Tree structures used to organize directories, based on the `$INDEX_ROOT` and `$INDEX_ALLOCATION` attributes.
-* **Cluster Bitmap ($Bitmap):** Reads the `$Bitmap` metafile to determine and display the allocation status of every cluster in the volume.
+* **Volume Boot Record ($Boot):** Parses and validates the boot sector to obtain vital volume parameters (including the signed encodings of the MFT entry and index record sizes).
+* **Master File Table ($MFT):** Reads entries through the `$MFT` runlist (the MFT may be fragmented), applies the update sequence array (fixups) and resolves extension entries through `$ATTRIBUTE_LIST`.
+* **File Attributes:** Differentiates between **resident** and **non-resident** attributes, decoding data runs to map Virtual Cluster Numbers (VCNs) to Logical Cluster Numbers (LCNs), including sparse runs and the initialized size of streams.
+* **Indexes (B-Trees):** Interprets the complete B-tree (every level) of directories (`$I30`) and view indexes (`$SDH`, `$SII`, `$O`, `$Q`, `$R`) from `$INDEX_ROOT` and the INDX records of `$INDEX_ALLOCATION`.
+* **Cluster Bitmap ($Bitmap) and $BadClus:** Determines the allocation status of every cluster in the volume.
 
-#### **GUI (PyQt6 / pybind11)**
-The graphical interface, connected to the backend via `pybind11`, offers multiple specialized views for analysis:
+#### **GUI (Qt 6 Widgets)**
+The graphical interface offers multiple specialized views for analysis:
 * **Boot Sector Inspector:** Presents the VBR fields in a descriptive table alongside its hex dump.
-* **MFT Explorer:** Allows navigation through all MFT entries, providing a detailed analysis of each file's attributes. 
-* **Attribute Inspector:** A dedicated view for breaking down the fields of each attribute, complete with descriptions and an option to view their content as a hex dump.
-* **Educational File Record View:** Displays a single MFT entry in a structured format, explaining each header and attribute. It visualizes `$AttributeList` references and the clusters targeted by non-resident attributes.
+* **MFT Explorer:** Navigation through all allocated MFT entries (with jump to any entry number) and the attributes of each file, including those stored in extension entries.
+* **Attribute Inspector:** A dedicated view for breaking down the fields of `$STANDARD_INFORMATION`, `$FILE_NAME`, `$VOLUME_NAME`, `$VOLUME_INFORMATION`, `$OBJECT_ID` and `$INDEX_ROOT`, plus a paginated hex view of any attribute content.
+* **Educational File Record View:** Displays a single MFT entry in a structured format (header, fixups, attributes, end marker and free space), with its runlists and `$ATTRIBUTE_LIST` references.
 * **B-Tree Visualizer:** A graphical representation of an index's B-Tree structure to understand how directory entries are organized.
-* **Graphical Cluster Map:** A visual map of the volume that color-codes clusters based on their status (free, in-use, belonging to a specific file, etc.). 
+* **Graphical Cluster Map:** A visual map of the volume that color-codes clusters based on their status (free, in-use, bad), with whole-volume and per-page statistics.
 
 ---
 
 ### Key Technologies
 
-* **Parser**: **C++17** for high-performance, low-level parsing.
-* **GUI**: **Python 3** with the **PyQt6** framework for a modern, cross-platform user interface.
-* **Binding**: **pybind11** to create an efficient and clean binding between the C++ core and the Python UI logic.
+* **Parser and logic**: **C++17**, without external dependencies.
+* **GUI**: **Qt 6** (Widgets and Concurrent).
+* **Build**: **CMake** (a `Makefile` wrapper is provided).
+
+---
+
+### Project Layout
+
+```
+include/fs_analyzer/   Parser headers (core reader, NTFS structures and modules)
+src/core/              Reader and file system detection
+src/fs_modules/ntfs/   NTFS parsing: boot sector, MFT entries, attributes, indexes, clusters
+src/logic/             NtfsHandler: view models consumed by the GUI
+gui/                   Qt 6 interface (widgets mirror the tabs of the application)
+tools/ntfs_inspect.cpp Command line inspector, useful to compare with The Sleuth Kit
+tests/                 Test image generator and checker
+```
 
 ---
 
@@ -55,14 +69,11 @@ The graphical interface, connected to the backend via `pybind11`, offers multipl
 
 ### Usage
 
-This project uses `make` to simplify the compilation and execution process.
-
 #### Prerequisites
 
-Before you begin, ensure you have the following installed on your system:
-* A C++ compiler that supports C++17 (e.g., `g++`)
-* Python 3.8+ (including the `venv` module)
-* `make`
+* A C++ compiler that supports C++17 (e.g., `g++`, `clang++` or MSVC)
+* CMake 3.19+
+* Qt 6.2+ development packages (`qt6-base` on Arch, `qt6-base-dev` on Debian/Ubuntu)
 
 #### Step-by-Step Instructions
 
@@ -72,33 +83,47 @@ Before you begin, ensure you have the following installed on your system:
     cd NTFS-Visualizer
     ```
 
-2.  **Create the virtual environment and install dependencies:**
-    This command will set up a local Python environment in a `.venv` directory and install PyQt6 and pybind11.
+2.  **Compile:**
     ```bash
-    make venv
+    make build
     ```
+    (equivalent to `cmake -S . -B build && cmake --build build`)
 
-3.  **Compile the C++ Backend:**
-    This command compiles all C++ source files and links them into a Python module that the GUI can import.
-    ```bash
-    make c-build
-    ```
-
-4.  **Run the Application:**
-    Once the backend is compiled, you can launch the graphical interface.
+3.  **Run the Application:**
     ```bash
     make run
     ```
-    The application will start, and you will need to open a valid NTFS disk image file (e.g., `.img`, `.dd`) to begin the analysis.
+    Open a valid NTFS disk image file (e.g., `.img`, `.dd`) with *File > Open* or by dragging it onto the window. An image can also be passed directly: `make run IMAGE=disk.img`.
+
+    Raw partitions can be opened with *File > Open > Partition / Device...* (e.g. `/dev/sdb1` or `\\.\D:`); this usually requires administrator rights and is always read-only.
 
 #### All-in-One Command
 
-After setting up the virtual environment (`make venv`) for the first time, you can compile and run the application in a single step:
 ```bash
 make all
 ```
 
+#### Command Line Inspector
+
+```bash
+./build/ntfs_inspect disk.img info            # Volume information
+./build/ntfs_inspect disk.img list 0 50       # Allocated entries and their names
+./build/ntfs_inspect disk.img entry 5         # Attributes and runlists of an entry
+./build/ntfs_inspect disk.img cat 64 128 > f  # Dump a stream (compare with: icat disk.img 64)
+./build/ntfs_inspect disk.img index 5 '$I30'  # Walk a B-tree index
+./build/ntfs_inspect disk.img walk            # Go through everything the GUI shows (crash check)
+```
+
+#### Tests
+
+`tests/make_test_images.sh` builds small NTFS images, one per scenario (fragmented `$MFT`, deep B-trees, alternate data streams, large clusters, corrupted structures...), and `tests/check_image.sh` checks the parser on them against ntfs-3g and The Sleuth Kit. See [tests/README.md](tests/README.md), which also has a checklist for the GUI.
+
+```bash
+make test-images   # needs Docker (or root + ntfs-3g with --native)
+make check
+```
+
 #### Other Commands
 
-* **`make clean`**: Removes all compiled files and caches.
+* **`make clean`**: Removes the build directory.
 * **`make help`**: Displays a list of all available commands.

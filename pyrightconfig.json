@@ -1,8 +1,0 @@
-{
-  "executionEnvironments": [
-    {
-      "root": ".",
-      "extraPaths": ["bindings_lib"]
-    }
-  ]
-}

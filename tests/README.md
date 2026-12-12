@@ -1,0 +1,99 @@
+# Tests
+
+Two scripts, plus a checklist for the parts only a person can judge (the GUI).
+
+| Script | What it does |
+| --- | --- |
+| `make_test_images.sh` | Builds small NTFS images, **one per scenario**, each with a `.manifest` of expected values read back with ntfs-3g. |
+| `check_image.sh` | Checks the parser on any image: no crashes (`walk`), then compares with the manifest and with The Sleuth Kit. |
+
+## Requirements
+
+* `build/ntfs_inspect` (`make build`).
+* To create images: **Docker** (the default; runs ntfs-3g in a throwaway Debian container) **or** root plus the `ntfs-3g` and `attr` packages (`--native`).
+* Optional: **The Sleuth Kit** (`fls`, `icat`, `fsstat`, `blkls`) for the extra comparison. Without it those checks are skipped.
+
+## Usage
+
+```bash
+make test-images                                 # every scenario, into tests/images/
+tests/make_test_images.sh basic fragmented       # only some
+tests/make_test_images.sh --native basic         # without Docker (as root)
+
+make check                                       # check every image in tests/images/
+tests/check_image.sh tests/images/basic.img      # one image
+tests/check_image.sh my_own_partition.img        # your own images: walk + TSK (no manifest)
+```
+
+Images are sparse files: all of them together need about 40 MB of disk.
+Each one can be deleted and rebuilt on its own.
+
+For memory errors, build the inspector with sanitizers and point the checker at it:
+
+```bash
+cmake -S . -B build-asan -DNTFS_SANITIZE=ON -DNTFS_BUILD_GUI=OFF && cmake --build build-asan
+tests/check_image.sh --inspect build-asan/ntfs_inspect tests/images/*.img
+```
+
+## Scenarios
+
+| Image | Size | What it exercises |
+| --- | --- | --- |
+| `basic` | 32 MiB | Resident, non-resident, empty and sparse files; hard link; Win32 + DOS 8.3 names; Unicode names; alternate data streams with an `$ATTRIBUTE_LIST` and extension entries; deleted files; a small directory B-tree. |
+| `fragmented` | 48 MiB | A file in ~28 data runs and a `$MFT` in several runs (volume filled, half the files deleted, then new files). |
+| `deep-index` | 64 MiB | A directory with 3000 long names: `$I30` B-tree with 4 levels. |
+| `large-clusters` | 64 MiB | 32 KiB clusters: index records (4 KiB) smaller than a cluster, so index VCNs count 512-byte blocks. |
+| `cluster-64k` | 64 MiB | 64 KiB clusters, sectors-per-cluster byte `0x80`. TSK 4.x can't read it (reports cluster size 0), so it's only compared with the manifest. |
+| `corrupt` | 32 MiB | `basic` with garbage written into one of every three MFT entries and INDX records. Only walked: nothing may crash, but there is no right answer. |
+
+## What `check_image.sh` compares
+
+| Check | Reference |
+| --- | --- |
+| `walk` | Every call the GUI makes (entry list, entry layout, parsed attributes, attribute bytes, index trees, cluster pages) on every allocated entry. Fails on a crash, a non-zero exit or a sanitizer report. |
+| `volume` | Label, cluster size, total and free clusters (`statfs` of ntfs-3g; `fsstat` and `blkls`). |
+| `names` | The name the parser gives every entry, against every name of that entry (hard links). |
+| `indexes` | The set of MFT entries in every directory's `$I30` B-tree, against `readdir` (ntfs-3g) and `fls -u`. |
+| `streams` | Size and MD5 of every data stream, alternate streams included (ntfs-3g), and every allocated `$DATA` of TSK's listing, metadata files included (`icat`). |
+
+Known differences with TSK, handled by the script:
+* `fls` doesn't list `.` and hides the metadata files' unnamed index entries; the root may contain more entries on our side.
+* `icat` prints nothing for `$BadClus:$Bad` (a sparse stream as large as the volume); the parser returns all of it.
+* `fls` shows control characters in names as `^`.
+* With a corrupted 48-bit file reference, TSK only keeps the low part; the parser shows the whole value.
+
+## Manual GUI checklist
+
+Find an entry number with `build/ntfs_inspect IMAGE list 0 100000 | grep NAME`, then type it in **Entry #** on the MFT tab.
+
+**basic.img**
+- [ ] Boot Sector: values match `fsstat`; Hex View highlights the field selected in the table.
+- [ ] `hard_link.txt` / `small_resident.txt` (same entry): two `FILE_NAME` attributes, hard link count 2.
+- [ ] `Nombre largo del archivo.txt`: two `FILE_NAME` attributes (Win32 and `NOMBRE~1.TXT`); the list shows the long name.
+- [ ] `año_canción_日本語.txt`: name displayed correctly everywhere (list, attribute view, index tree).
+- [ ] `ads.txt`: `ATTRIBUTE_LIST`, attributes marked `[in entry N]`, the extension entries listed as `[extension of #N]`. In *View Entry Structure*, the attribute list table opens the extension entries on double click.
+- [ ] `sparse.bin`: runlist with `sparse` runs in *View Entry Structure*; in the raw `DATA` view, *Go to offset* `2DC6C0` shows `middle` after zeros.
+- [ ] `docs`: *View Index Tree ($I30)* shows the root node and an INDX node; selecting an entry and *Open MFT entry* jumps to it.
+- [ ] `deleted`: index has 5 entries (the even ones).
+- [ ] Data Area: free/used totals match `check_image.sh`; clicking a cluster opens its hex dump.
+- [ ] *File > Refresh* (F5), theme switch, and opening a second image without restarting.
+
+**fragmented.img**
+- [ ] `$MFT` (entry 0): runlist with several runs; entries past the first run still open.
+- [ ] `fragmented.bin`: ~28 runs; hex view pages through the whole file.
+
+**deep-index.img**
+- [ ] `deep`: index tree with 4 levels; node visualizer and expand/collapse stay responsive.
+
+**large-clusters.img / cluster-64k.img**
+- [ ] Boot Sector shows the right cluster size (`0x80` → 64 KiB).
+- [ ] `dir` index tree opens (VCNs in 512-byte units); Data Area page count is right.
+
+**corrupt.img**
+- [ ] The app opens it and every tab works without crashing (some entries simply look wrong).
+
+## To test
+
+* Images made by Windows itself: try one (e.g. a VHD formatted in Disk Management, partition extracted with `mmls` + `dd`). The app expects a partition image (the boot sector at offset 0), not a whole disk with a partition table.
+* Opening a raw partition on Windows (`\\.\D:`): implemented, never run.
+* Volumes with bad clusters marked in `$BadClus` (mkntfs can't make them).

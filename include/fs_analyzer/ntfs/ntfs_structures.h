@@ -3,24 +3,28 @@
 #define NTFS_STRUCT_END(name) name; _Pragma("pack(pop)")
 
 #include <cstdint>
-#include <vector>
-#include <unordered_map>
 #include <memory>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 /* Adapted from
  * Carrier - File System Forensic Analysis Chapter 13: NTFS Data Structures
- * and The Sleuth Kit source code */
+ * and The Sleuth Kit source code (tsk/fs/tsk_ntfs.h) */
 
-#define NTFS_MAGIC 0x202020205346544E // "NTFS"
+#define NTFS_MAGIC 0x202020205346544E // "NTFS    "
 
-/* Boot Sector: First 16 clusters reserved */
+// Multi-sector transfer protection (fixups) always works on 512-byte blocks,
+// regardless of the physical sector size of the volume.
+#define NTFS_FIXUP_BLOCK 512
+
+/* Boot Sector: First 16 sectors reserved */
 
 NTFS_STRUCT_BEGIN(BootSector) {
-	uint8_t jump_instruction[3];
+    uint8_t jump_instruction[3];
     uint64_t oem_name;
     uint16_t bytes_x_sector;
-    uint8_t sectors_x_cluster;
+    uint8_t sectors_x_cluster;      // Values > 0x80 encode 2^(256 - value) (clusters > 64 KiB)
     uint16_t reserved_sectors;
     uint8_t unused1[5];
     uint8_t media_descriptor;
@@ -28,39 +32,46 @@ NTFS_STRUCT_BEGIN(BootSector) {
     uint64_t sectors_x_volume;
     uint64_t cluster_MFT_start;
     uint64_t cluster_MFTMirr_start;
-    uint8_t entry_size;
+    uint8_t entry_size;             // Signed: >0 clusters, <0 2^(-value) bytes
     uint8_t unused3[3];
-    uint8_t index_size;
+    uint8_t index_size;             // Same encoding as entry_size
     uint8_t unused4[3];
     uint64_t serial_number;
-    uint32_t unused5;
+    uint32_t unused5;               // Checksum (unused)
     uint8_t boot_code[426];
     uint16_t signature;
 } NTFS_STRUCT_END(BootSector)
+static_assert(sizeof(BootSector) == 512, "BootSector must be 512 bytes");
 
 #define BS_MAGIC 0xAA55 // Signature
 
-/* Basic MFT entry */
+/* Basic MFT entry (File Record Segment header) */
 
 NTFS_STRUCT_BEGIN(MFTEntryHeader) {
-	uint32_t signature;
-    uint16_t fixup_off;
-    uint16_t fixup_entries;
-    uint64_t LSN;             // $LogFile Sequence Number
+    uint32_t signature;
+    uint16_t fixup_off;             // Offset of the update sequence array
+    uint16_t fixup_entries;         // Number of entries (including the sequence number itself)
+    uint64_t LSN;                   // $LogFile Sequence Number
     uint16_t sequence_value;
     uint16_t link_count;
     uint16_t first_attr_off;
     uint16_t flags;
     uint32_t used_size;
     uint32_t alloc_size;
-	uint8_t base_reference[6];
-	uint16_t next_attr_id;
+    uint64_t base_reference;        // 48-bit entry number + 16-bit sequence
+    uint16_t next_attr_id;
+    uint16_t padding;               // NTFS 3.1+ only
+    uint32_t record_number;         // NTFS 3.1+ only (valid when fixup_off >= 48)
 } NTFS_STRUCT_END(MFTEntryHeader)
+static_assert(sizeof(MFTEntryHeader) == 48, "MFTEntryHeader must be 48 bytes");
 
-#define MFT_MAGIC 0x454c4946 		// "FILE"
-#define MFT_MAGIC_BAD 0x44414142	// "BAAD"
+#define MFT_MAGIC 0x454c4946        // "FILE"
+#define MFT_MAGIC_BAD 0x44414142    // "BAAD"
 #define MFT_INUSE 0x0001
 #define MFT_DIR 0x0002
+
+#define MFT_REF_ENTRY(ref) ((ref) & 0x0000FFFFFFFFFFFFULL)
+#define MFT_REF_SEQ(ref) (static_cast<uint16_t>((ref) >> 48))
 
 #define MDF_MFT 0x0
 #define MDF_MFTMIRR 0x1
@@ -73,40 +84,42 @@ NTFS_STRUCT_BEGIN(MFTEntryHeader) {
 #define MDF_BADCL 0x8
 #define MDF_SECURE 0x9
 #define MDF_UPCASE 0xA
-#define MDF_QUOTA 0x18
-#define MDF_OBJID 0x19
+#define MDF_EXTEND 0xB
 
 /* Attribute data structure */
 
-// Resident attribute
-
-typedef struct {
-	uint32_t size;
+// Resident attribute (follows the common header)
+NTFS_STRUCT_BEGIN(ResidentData) {
+    uint32_t size;
     uint16_t offset;
-} ResidentData;
+    uint8_t indexed_flag;
+    uint8_t padding;
+} NTFS_STRUCT_END(ResidentData)
+static_assert(sizeof(ResidentData) == 8, "ResidentData must be 8 bytes");
 
-//Non-resident attribute
-
-typedef struct {
-	uint64_t VCN_start;    // Virtual Cluster Number
+// Non-resident attribute (follows the common header)
+NTFS_STRUCT_BEGIN(NonResidentData) {
+    uint64_t VCN_start;             // Virtual Cluster Number
     uint64_t VCN_end;
-    uint16_t offset;
+    uint16_t offset;                // Offset to the runlist
     uint16_t compr_unit_size;
     uint32_t unused;
     uint64_t alloc_size;
     uint64_t actual_size;
     uint64_t init_size;
-} NonResidentData;
+} NTFS_STRUCT_END(NonResidentData)
+static_assert(sizeof(NonResidentData) == 48, "NonResidentData must be 48 bytes");
 
 NTFS_STRUCT_BEGIN(MFTAttrHeader) {
-	uint32_t type;
+    uint32_t type;
     uint32_t length;
     uint8_t resident_flag;
-    uint8_t name_length;
+    uint8_t name_length;            // In UTF-16 characters
     uint16_t name_off;
     uint16_t flags;
     uint16_t attr_id;
 } NTFS_STRUCT_END(MFTAttrHeader)
+static_assert(sizeof(MFTAttrHeader) == 16, "MFTAttrHeader must be 16 bytes");
 
 // Flags
 #define ATTR_RESIDENT 0x00
@@ -139,48 +152,53 @@ NTFS_STRUCT_BEGIN(MFTAttrHeader) {
 
 /* Index data structures */
 
-// Node header
-
-typedef struct {
+// Node header (common to $INDEX_ROOT and INDX records). Offsets are relative
+// to the start of this header.
+NTFS_STRUCT_BEGIN(IdxNodeHead) {
     uint32_t start_off;
     uint32_t end_used_off;
     uint32_t end_alloc_off;
     uint32_t flags;
-} IdxNodeHead;
+} NTFS_STRUCT_END(IdxNodeHead)
+static_assert(sizeof(IdxNodeHead) == 16, "IdxNodeHead must be 16 bytes");
 
 // Flags
 #define IDX_NODE_CHILD 0x00000001
 
 // $INDEX_ROOT attribute header
-
 NTFS_STRUCT_BEGIN(IdxRootHead) {
-    uint32_t type;
+    uint32_t type;                  // Attribute type being indexed (0x30 for directories, 0 for views)
     uint32_t collation_rule;
-    uint32_t size_bytes;
-    uint8_t size_clusters;
+    uint32_t size_bytes;            // Size of each index record
+    uint8_t size_clusters;          // Same encoding as BootSector::index_size
     uint8_t unused[3];
 } NTFS_STRUCT_END(IdxRootHead)
+static_assert(sizeof(IdxRootHead) == 16, "IdxRootHead must be 16 bytes");
 
-// Index Record header
-typedef struct {
+// Index Record header (INDX), followed by an IdxNodeHead at offset 0x18
+NTFS_STRUCT_BEGIN(IdxRecordHead) {
     uint32_t signature;
-    uint16_t offset;
-    uint16_t num_entries;
+    uint16_t fixup_off;
+    uint16_t fixup_entries;
     uint64_t LSN;
     uint64_t VCN;
-} IdxRecordHead;
+} NTFS_STRUCT_END(IdxRecordHead)
+static_assert(sizeof(IdxRecordHead) == 24, "IdxRecordHead must be 24 bytes");
 
-#define NTFS_IDXREC_MAGIC	0x58444e49 // "INDX"
+#define NTFS_IDXREC_MAGIC 0x58444e49 // "INDX"
 
-// Generic index entry (also for directory)
-
+// Generic index entry header.
+// For directory ($I30) entries the first 8 bytes are an MFT reference.
+// For view indexes ($SDH, $SII, $O, $Q, $R) they are:
+//   uint16 data_offset, uint16 data_length, uint32 reserved
 NTFS_STRUCT_BEGIN(IdxEntryHead) {
-	uint8_t file_ref[6]; 		// Only used for directory entries
-    uint16_t reference;
-	uint16_t length_entry;
-    uint16_t length_stream;		// For directory entry (length of $FILE_NAME attribute)
+    uint8_t file_ref[6];
+    uint16_t file_seq;
+    uint16_t length_entry;
+    uint16_t length_stream;         // Length of the key (e.g. the $FILE_NAME attribute)
     uint32_t flags;
 } NTFS_STRUCT_END(IdxEntryHead)
+static_assert(sizeof(IdxEntryHead) == 16, "IdxEntryHead must be 16 bytes");
 
 #define IDX_SUBNODE 0x00000001
 #define IDX_LAST 0x00000002
@@ -188,45 +206,45 @@ NTFS_STRUCT_BEGIN(IdxEntryHead) {
 /* Attributes */
 
 // $FILE_NAME
-
 NTFS_STRUCT_BEGIN(FileNameAttr) {
-	uint8_t parent_reference[6];
-	uint16_t seq_number;
-	uint64_t creation_time;
-	uint64_t modified_time;
-	uint64_t mft_modified_time;
-	uint64_t accessed_time;
-	uint64_t alloc_size;
-	uint64_t real_size;
-	uint64_t flags;
-	uint8_t name_length;
-	uint8_t name_space;
+    uint8_t parent_reference[6];
+    uint16_t seq_number;
+    uint64_t creation_time;
+    uint64_t modified_time;
+    uint64_t mft_modified_time;
+    uint64_t accessed_time;
+    uint64_t alloc_size;
+    uint64_t real_size;
+    uint32_t flags;
+    uint32_t reparse_value;
+    uint8_t name_length;
+    uint8_t name_space;
 } NTFS_STRUCT_END(FileNameAttr)
+static_assert(sizeof(FileNameAttr) == 66, "FileNameAttr must be 66 bytes");
 
 #define NAMESPACE_POSIX 0x00
 #define NAMESPACE_WIN32 0x01
 #define NAMESPACE_DOS 0x02
 #define NAMESPACE_WIN_DOS 0x03
 
-// $STANDARD_INFORMATION
-
+// $STANDARD_INFORMATION (only the first 48 bytes exist on NTFS 1.x volumes)
 NTFS_STRUCT_BEGIN(StandardInfoAttr) {
-	uint64_t creation_time;
-	uint64_t modified_time;
-	uint64_t mft_modified_time;
-	uint64_t accessed_time;
-	uint32_t dos_perms;
-	uint32_t max_version;
-	uint32_t version;
-	uint32_t class_id;
-	uint32_t owner_id;
-	uint32_t security_id;
-	uint64_t quota_charged;
-	uint64_t usn;
+    uint64_t creation_time;
+    uint64_t modified_time;
+    uint64_t mft_modified_time;
+    uint64_t accessed_time;
+    uint32_t dos_perms;
+    uint32_t max_version;
+    uint32_t version;
+    uint32_t class_id;
+    uint32_t owner_id;
+    uint32_t security_id;
+    uint64_t quota_charged;
+    uint64_t usn;
 } NTFS_STRUCT_END(StandardInfoAttr)
+static_assert(sizeof(StandardInfoAttr) == 72, "StandardInfoAttr must be 72 bytes");
 
 // Flags
-
 #define STDINF_READONLY 0x00000001
 #define STDINF_HIDDEN 0x00000002
 #define STDINF_SYSTEM 0x00000004
@@ -241,16 +259,16 @@ NTFS_STRUCT_BEGIN(StandardInfoAttr) {
 #define STDINF_NOT_CONTENT_INDEXED 0x00002000
 #define STDINF_ENCRYPTED 0x00004000
 
-// $VOLUME_NAME just has name (UFT-16 Unicode)
+// $VOLUME_NAME just has name (UTF-16 Unicode)
 
 // $VOLUME_INFORMATION
-
 NTFS_STRUCT_BEGIN(VolumeInfoAttr) {
-	uint64_t unused;
-	uint8_t max_version;
-	uint8_t min_version;
-	uint16_t flags;
+    uint64_t unused;
+    uint8_t max_version;            // Major version
+    uint8_t min_version;            // Minor version
+    uint16_t flags;
 } NTFS_STRUCT_END(VolumeInfoAttr)
+static_assert(sizeof(VolumeInfoAttr) == 12, "VolumeInfoAttr must be 12 bytes");
 
 // Flags
 #define VOL_DIRTY 0x0001
@@ -261,183 +279,76 @@ NTFS_STRUCT_BEGIN(VolumeInfoAttr) {
 #define VOL_REPAIR 0x0020
 #define VOL_MOD_CHKDSK 0x8000
 
-// $ATTRIBUTE_LIST
-
+// $ATTRIBUTE_LIST entry
 NTFS_STRUCT_BEGIN(AttrListAttr) {
-	uint32_t type;
-	uint16_t length;
-	uint8_t name_length;
-	uint8_t name_off;
-	uint64_t VCN;
-	uint8_t file_reference[6];
-	uint16_t seq_number;
-	uint16_t id;
+    uint32_t type;
+    uint16_t length;
+    uint8_t name_length;
+    uint8_t name_off;
+    uint64_t VCN;
+    uint8_t file_reference[6];
+    uint16_t seq_number;
+    uint16_t id;
 } NTFS_STRUCT_END(AttrListAttr)
+static_assert(sizeof(AttrListAttr) == 26, "AttrListAttr must be 26 bytes");
 
 // $OBJECT_ID
-
 NTFS_STRUCT_BEGIN(ObjectIdAttr) {
-	uint64_t object_id[2];
-	uint64_t birth_volume_id[2];
-	uint64_t birth_object_id[2];
-	uint64_t birth_domain_id[2];
+    uint64_t object_id[2];
+    uint64_t birth_volume_id[2];
+    uint64_t birth_object_id[2];
+    uint64_t birth_domain_id[2];
 } NTFS_STRUCT_END(ObjectIdAttr)
 
 // $REPARSE_POINT
+NTFS_STRUCT_BEGIN(ReparsePointAttr) {
+    uint32_t flags;                 // Reparse tag
+    uint16_t size;
+    uint16_t unused;
+    uint16_t target_name_offset;
+    uint16_t target_name_length;
+    uint16_t print_target_name_offset;
+    uint16_t print_target_name_length;
+} NTFS_STRUCT_END(ReparsePointAttr)
 
-typedef struct {            // Offset from byte 16 (end of struct)
-	uint32_t flags;
-	uint16_t size;
-	uint16_t unused;
-	uint16_t target_name_offset;
-	uint16_t target_name_length;
-	uint16_t print_target_name_offset;
-	uint16_t print_target_name_length;
-} ReparsePointAttr;
-
-// $BITMAP is just         a bitmap
+// $BITMAP is just a bitmap
 
 /* Important files */
 
 // $AttrDef
-
 NTFS_STRUCT_BEGIN(AttrDefAttr) {
-	uint64_t name[16];
-	uint32_t type;
-	uint32_t display_rule;
-	uint32_t collation_rule;
-	uint32_t flags;
-	uint64_t min_size;
-	uint64_t max_size;
+    uint16_t name[64];              // UTF-16, zero padded
+    uint32_t type;
+    uint32_t display_rule;
+    uint32_t collation_rule;
+    uint32_t flags;
+    uint64_t min_size;
+    uint64_t max_size;
 } NTFS_STRUCT_END(AttrDefAttr)
+static_assert(sizeof(AttrDefAttr) == 160, "AttrDefAttr must be 160 bytes");
 
 // Flags
 #define ATTRDEF_INDEX 0x00000002
-#define ATTRDEF_RESIDENT 0x00000004
-#define ATTRDEF_NONRESIDENT 0x00000008
+#define ATTRDEF_RESIDENT 0x00000040
+#define ATTRDEF_NONRESIDENT 0x00000080
 
-// $ObjId
-
-NTFS_STRUCT_BEGIN(ObjIdEntry) {
-	uint16_t offset;
-	uint16_t size;
-	uint32_t unused;
-	uint16_t idx_entry_size;
-	uint16_t objid_size;
-	uint32_t flags;
-	uint64_t object_id[2];
-	uint64_t file_reference;
-	uint64_t birth_volume_id[2];
-	uint64_t birth_object_id[2];
-	uint64_t birth_domain_id[2];
-} NTFS_STRUCT_END(ObjIdEntry)
-
-// Flags are IDX_SUBNODE and IDX_LAST
-
-// $Quota
-
-// $O index
-
-typedef struct {
-	uint16_t owner_id_offset;
-	uint16_t owner_id_length;
-	uint32_t unused;
-	uint16_t idx_entry_size;
-	uint16_t SID_size;
-	uint32_t flags;
-} OQuotaEntry;
-
-// Flags are IDX_SUBNODE and IDX_LAST
-
-// $Q index
-
-NTFS_STRUCT_BEGIN(QQuotaEntry) {
-	uint16_t info_offset;
-	uint16_t info_length;
-	uint32_t unused;
-	uint16_t idx_entry_size;
-	uint16_t owner_id_size;
-	uint32_t flags;
-	uint32_t owner_id;
-	uint32_t version;
-	uint32_t quota_flags;
-	uint64_t bytes_charged;
-	uint64_t time_of_last_charge;
-	uint64_t threshold_value;
-	uint64_t hard_limit_value;
-	uint64_t exceeded_time;
-	uint32_t SID[3];
-} NTFS_STRUCT_END(QQuotaEntry)
-
-#define DEFAULT_LIMITS 0x00000001
-#define LIMIT_REACHED 0x00000002
-#define ID_DELETED 0x00000004
-#define TRACKING_DATA_USAGE 0x00000010
-#define ENFORCING_DATA_USAGE 0x00000020
-#define USAGE_TRACKING_REQUESTED 0x00000040
-#define CREATE_LOG_WHEN_THRESHOLD_IS_MET 0x00000080
-#define CREATE_LOG_WHEN_LIMIT_IS_MET 0x00000100
-#define OUT_OF_DATE 0x00000200
-#define CORRUPT 0x00000400
-#define PENDING_DELETES 0x00000800
-
-// $Secure
-
-// Self relative Sec Descriptor
-
-typedef struct {
-    uint8_t revision;
-    uint8_t padding;
-    uint16_t control;
-    uint32_t owner;
-    uint32_t group;
-    uint32_t system_acl;
-    uint32_t disc_acl;
-} SelfRelSecDesc;
-
-// $SDS ($Data attribute)
-typedef struct {
+// $Secure: $SDS stream entry header
+NTFS_STRUCT_BEGIN(SDSEntryHead) {
     uint32_t hash;
     uint32_t sec_id;
     uint64_t offset;
     uint32_t size;
-    SelfRelSecDesc self_rel_sec_desc;
-} SDSEntry;
+} NTFS_STRUCT_END(SDSEntryHead)
 
-// $SDH (Index with Hash)
+// $Secure:$SII key / $SDH key
+NTFS_STRUCT_BEGIN(SIIKey) {
+    uint32_t sec_id;
+} NTFS_STRUCT_END(SIIKey)
 
-typedef struct {
-    uint16_t offset_data;
-    uint16_t size_data;
-    uint32_t unused;
-    uint16_t size_index_entry;
-    uint16_t size_index_key;
-    uint16_t flags;
-    uint16_t unused2;
-    uint32_t hash_key;
-    uint32_t sec_id_key;
-    uint32_t hash_data;
-    uint32_t sec_id_data;
-    uint64_t offset_sds;
-    uint32_t size_sds;
-    uint32_t unused3;
-} SDHEntry;
-
-// $SII (Index with Id)
-typedef struct {
-    uint16_t offset_data;
-    uint16_t size_data;
-    uint32_t unused;
-    uint16_t size_index_entry;
-    uint16_t size_index_key;
-    uint16_t flags;
-    uint16_t unused2;
-    uint32_t sec_id_key;
-    uint32_t hash_data;
-    uint32_t sec_id_data;
-    uint64_t offset_sds;
-    uint32_t size_sds;
-} SIIEntry;
+NTFS_STRUCT_BEGIN(SDHKey) {
+    uint32_t hash;
+    uint32_t sec_id;
+} NTFS_STRUCT_END(SDHKey)
 
 /**** Complete data structures for NTFS ****/
 
@@ -447,76 +358,102 @@ struct ClusterStatus {
         USED = 1,
         BAD = 2
     };
+    uint64_t start_cluster = 0;
     std::vector<Type> clusters;
 };
 
-typedef struct {
-    MFTAttrHeader header;
-    uint64_t offset;   // Offset from beginning of entry
+struct MFTAttr {
+    MFTAttrHeader header{};
+    uint32_t offset = 0;            // Offset from beginning of the MFT entry
     union {
         ResidentData resident_attr;
         NonResidentData non_resident_attr;
-    } content;
-} MFTAttr;
+    } content{};
+    std::string name;               // Attribute name (e.g. "$I30"), UTF-8
+};
 
-typedef struct {
-    MFTEntryHeader header;
+struct MFTEntry {
+    MFTEntryHeader header{};
     std::vector<MFTAttr> attrs;
-    uint64_t free_space;
-    uint64_t number;
-} MFTEntry;
+    std::vector<uint8_t> raw;       // Full record with fixups applied
+    uint64_t free_space = 0;
+    uint64_t number = 0;
+    bool valid = false;             // Signature "FILE" found and record parsed
+    bool fixup_ok = false;          // Every sector carried the expected update sequence number
+};
 
+struct DataRun {
+    int64_t cluster_offset = 0;     // Absolute LCN where the run starts (0 if sparse)
+    uint64_t cluster_count = 0;
+    bool is_sparse = false;
+    uint64_t vcn_start = 0;         // First VCN covered by this run
+};
+
+struct DataAttr {
+    bool is_resident = true;
+    std::vector<uint8_t> resident_data;
+    uint64_t logical_size = 0;      // Actual size of the stream
+    uint64_t init_size = 0;         // Bytes past this point read as zero
+    uint64_t alloc_size = 0;
+    std::vector<DataRun> runs;
+};
+
+struct AttrDefEntry {
+    std::string name;
+    uint32_t flags = 0;
+    uint64_t min_size = 0;
+    uint64_t max_size = 0;
+};
+
+// B-Tree nodes
 struct IdxNode;
 
-typedef struct {
-    int64_t cluster_offset;
-    uint64_t cluster_count;
-    bool is_sparse;
-} DataRun;
-
-typedef struct {
-    bool is_resident;
-    uint64_t resident_offset;
-    uint64_t logical_size;
-    std::vector<DataRun> runs;
-} DataAttr;
-
-typedef struct {
-    std::string name;
-    uint32_t flags;
-    uint64_t min_size;
-    uint64_t max_size;
-} AttrDefEntry;
-
-// B-Tree nodes with specific types
-typedef struct {
-    IdxEntryHead head;
-    std::vector<uint8_t> content;       // Content will be processed depending on the type
-    uint64_t child_vcn;
+struct IdxEntry {
+    IdxEntryHead head{};
+    std::vector<uint8_t> content;   // Key stream (e.g. $FILE_NAME for directories)
+    std::vector<uint8_t> data;      // Data part (view indexes only)
+    uint64_t child_vcn = 0;
     std::shared_ptr<IdxNode> child;
-} IdxEntry;
+};
 
-typedef struct IdxNode {
-    IdxNodeHead head;
+struct IdxNode {
+    IdxNodeHead head{};
     std::vector<IdxEntry> entries;
-} IdxNode;
+    bool is_root = false;
+    uint64_t vcn = 0;               // VCN of the INDX record holding this node
+    uint64_t record_offset = 0;     // Byte offset of the record inside $INDEX_ALLOCATION
+    std::string error;              // Non-empty when the record could not be read/validated
+};
 
-typedef struct {
-    IdxRecordHead head;
+struct IdxRecord {
+    IdxRecordHead head{};
     IdxNode node;
-} IdxRecord;
+};
 
-typedef struct {
-    IdxRootHead head;
-    IdxNode node; // Always has just one node (root)
+struct IdxRoot {
+    IdxRootHead head{};
+    IdxNode node;                   // Always has just one node (root)
     std::string name;
-} IdxRoot;
+    uint32_t record_size = 0;
+    bool found = false;
+};
 
-typedef struct {
-    BootSector boot_sector_info;
-    uint32_t entry_size;
-    VolumeInfoAttr volume_info;
+struct NTFSImage {
+    BootSector boot_sector_info{};
+    uint32_t entry_size = 0;
+    uint32_t index_record_size = 0;
+    uint64_t cluster_size = 0;
+    uint64_t total_clusters = 0;
+    VolumeInfoAttr volume_info{};
+    std::string volume_name;
     std::unordered_map<uint32_t, AttrDefEntry> attribute_definitions;
-} NTFSImage;
+
+    // Cached streams used constantly while browsing
+    bool mft_loaded = false;
+    DataAttr mft_data;              // $MFT:$DATA (the MFT may be fragmented)
+    DataAttr mft_bitmap;            // $MFT:$BITMAP (allocated entries)
+    DataAttr volume_bitmap;         // $Bitmap:$DATA (allocated clusters)
+    std::vector<DataRun> bad_cluster_runs; // $BadClus:$Bad non-sparse runs
+};
 
 /* End of file */
