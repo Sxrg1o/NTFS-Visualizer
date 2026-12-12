@@ -6,12 +6,13 @@ Two scripts, plus a checklist for the parts only a person can judge (the GUI).
 | --- | --- |
 | `make_test_images.sh` | Builds small NTFS images, **one per scenario**, each with a `.manifest` of expected values read back with ntfs-3g. |
 | `check_image.sh` | Checks the parser on any image: no crashes (`walk`), then compares with the manifest and with The Sleuth Kit. |
+| `mark_bad_clusters.py` | Marks free clusters of an (unmounted) NTFS image as bad, like chkdsk: real runs in `$BadClus:$Bad` and set bits in `$Bitmap`. Used by the `bad-clusters` scenario; also works on your own images: `tests/mark_bad_clusters.py disk.img 500 900+16`. |
 
 ## Requirements
 
 * `build/ntfs_inspect` (`make build`).
-* To create images: **Docker** (the default; runs ntfs-3g in a throwaway Debian container) **or** root plus the `ntfs-3g` and `attr` packages (`--native`).
-* Optional: **The Sleuth Kit** (`fls`, `icat`, `fsstat`, `blkls`) for the extra comparison. Without it those checks are skipped.
+* To create images: **Docker** (the default; runs ntfs-3g in a throwaway Debian container) **or** root plus the `ntfs-3g`, `attr` and `python3` packages (`--native`).
+* Optional: **The Sleuth Kit** (`fls`, `icat`, `fsstat`, `blkls`, `istat`) for the extra comparison. Without it those checks are skipped.
 
 ## Usage
 
@@ -67,33 +68,36 @@ Known differences with TSK, handled by the script:
 Find an entry number with `build/ntfs_inspect IMAGE list 0 100000 | grep NAME`, then type it in **Entry #** on the MFT tab.
 
 **basic.img**
-- [ ] Boot Sector: values match `fsstat`; Hex View highlights the field selected in the table.
-- [ ] `hard_link.txt` / `small_resident.txt` (same entry): two `FILE_NAME` attributes, hard link count 2.
-- [ ] `Nombre largo del archivo.txt`: two `FILE_NAME` attributes (Win32 and `NOMBRE~1.TXT`); the list shows the long name.
-- [ ] `año_canción_日本語.txt`: name displayed correctly everywhere (list, attribute view, index tree).
-- [ ] `ads.txt`: `ATTRIBUTE_LIST`, attributes marked `[in entry N]`, the extension entries listed as `[extension of #N]`. In *View Entry Structure*, the attribute list table opens the extension entries on double click.
-- [ ] `sparse.bin`: runlist with `sparse` runs in *View Entry Structure*; in the raw `DATA` view, *Go to offset* `2DC6C0` shows `middle` after zeros.
-- [ ] `docs`: *View Index Tree ($I30)* shows the root node and an INDX node; selecting an entry and *Open MFT entry* jumps to it.
-- [ ] `deleted`: index has 5 entries (the even ones).
-- [ ] Data Area: free/used totals match `check_image.sh`; clicking a cluster opens its hex dump.
-- [ ] *File > Refresh* (F5), theme switch, and opening a second image without restarting.
+- Boot Sector: values match `fsstat`; Hex View highlights the field selected in the table.
+- `hard_link.txt` / `small_resident.txt` (same entry): two `FILE_NAME` attributes, hard link count 2.
+- `Nombre largo del archivo.txt`: two `FILE_NAME` attributes (Win32 and `NOMBRE~1.TXT`); the list shows the long name.
+- `año_canción_日本語.txt`: name displayed correctly everywhere (list, attribute view, index tree).
+- `ads.txt`: `ATTRIBUTE_LIST`, attributes marked `[in entry N]`, the extension entries listed as `[extension of #N]`. In *View Entry Structure*, the attribute list table opens the extension entries on double click.
+- `sparse.bin`: runlist with `sparse` runs in *View Entry Structure*; in the raw `DATA` view, *Go to offset* `2DC6C0` shows `middle` after zeros.
+- `docs`: *View Index Tree ($I30)* shows the root node and an INDX node; selecting an entry and *Open MFT entry* jumps to it.
+- `deleted`: index has 5 entries (the even ones).
+- Data Area: free/used totals match `check_image.sh`; clicking a cluster opens its hex dump.
+- *File > Refresh* (F5), theme switch, and opening a second image without restarting.
 
 **fragmented.img**
-- [ ] `$MFT` (entry 0): runlist with several runs; entries past the first run still open.
-- [ ] `fragmented.bin`: ~28 runs; hex view pages through the whole file.
+- `$MFT` (entry 0): runlist with several runs; entries past the first run still open.
+- `fragmented.bin`: ~28 runs; hex view pages through the whole file.
 
 **deep-index.img**
-- [ ] `deep`: index tree with 4 levels; node visualizer and expand/collapse stay responsive.
+- `deep`: index tree with 4 levels; node visualizer and expand/collapse stay responsive.
 
 **large-clusters.img / cluster-64k.img**
-- [ ] Boot Sector shows the right cluster size (`0x80` → 64 KiB).
-- [ ] `dir` index tree opens (VCNs in 512-byte units); Data Area page count is right.
+- Boot Sector shows the right cluster size (`0x80` → 64 KiB).
+- `dir` index tree opens (VCNs in 512-byte units); Data Area page count is right.
+
+**bad-clusters.img**
+- Data Area: clusters 2000, 3070–3073, 6500–6507 and 8190 in the bad color; 3070–3071 on page 3 and 3072–3073 on page 4. *Bad (volume)* in the stats panel is 14, and those clusters are not counted as used.
+- `$BadClus` (entry 8), *View Entry Structure*: the `$Bad` runlist alternates `sparse` runs with the real runs above.
 
 **corrupt.img**
-- [ ] The app opens it and every tab works without crashing (some entries simply look wrong).
+- The app opens it and every tab works without crashing (some entries simply look wrong).
 
 ## To test
 
 * Images made by Windows itself: try one (e.g. a VHD formatted in Disk Management, partition extracted with `mmls` + `dd`). The app expects a partition image (the boot sector at offset 0), not a whole disk with a partition table.
 * Opening a raw partition on Windows (`\\.\D:`): implemented, never run.
-* Volumes with bad clusters marked in `$BadClus` (mkntfs can't make them).

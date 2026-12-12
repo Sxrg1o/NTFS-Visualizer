@@ -11,11 +11,13 @@
 #             says "mode walk-only" (corrupt.img).
 #   manifest  If IMAGE's .manifest exists (written by make_test_images.sh from
 #             what ntfs-3g reports): volume label and cluster counts, the name of
-#             every entry, the inode set of every directory B-tree ($I30), and
-#             the size + MD5 of every data stream, alternate streams included.
+#             every entry, the inode set of every directory B-tree ($I30), the
+#             size + MD5 of every data stream, alternate streams included, and the
+#             bad cluster runs (none, unless the manifest lists some).
 #   tsk       If The Sleuth Kit is installed (and not --no-tsk): the same kind of
-#             checks against fsstat, blkls, fls and icat, which also cover the
-#             metadata files ($MFT, $Secure:$SDS, $UpCase...) ntfs-3g hides.
+#             checks against fsstat, blkls, fls, icat and istat (the runlist of
+#             $BadClus:$Bad), which also cover the metadata files ($MFT,
+#             $Secure:$SDS, $UpCase...) ntfs-3g hides.
 #
 # Exit status is 0 only if every check passed.
 set -uo pipefail
@@ -122,6 +124,22 @@ report() { # check description mismatch-file
     fi
 }
 
+# Bad cluster runs: expected "<first>\t<count>" lines in $1 against `ntfs_inspect bad`
+# (in $TMP/bad_ours). Adjacent runs are merged on both sides before comparing.
+merge_runs() { sort -n -k1,1 | awk -F'\t' '
+    NF == 2 { if (n && $1 == s + c) { c += $2 } else { if (n) print s "\t" c; s = $1; c = $2; n = 1 } }
+    END { if (n) print s "\t" c }'; }
+compare_bad() { # expected-file source
+    merge_runs < "$1" > "$TMP/bad_expected"
+    local clusters runs
+    clusters="$(awk -F'\t' '{ n += $2 } END { print n + 0 }' "$TMP/bad_expected")"
+    runs="$(wc -l < "$TMP/bad_expected")"
+    { comm -23 <(sort "$TMP/bad_expected") <(sort "$TMP/bad_ours") | sed 's/\t/+/; s/^/missing run /'
+      comm -13 <(sort "$TMP/bad_expected") <(sort "$TMP/bad_ours") | sed 's/\t/+/; s/^/unexpected run /'
+    } > "$TMP/bad"
+    report bad "$clusters bad clusters in $runs runs ($2)" "$TMP/bad"
+}
+
 check_manifest() {
     local manifest="$1"
     check_volume ntfs-3g \
@@ -141,6 +159,9 @@ check_manifest() {
     awk -F'\t' '$1 == "stream" { print $2 "\t" $3 "\t" $5 }' "$manifest" | sort -u > "$TMP/streams"
     compare_streams "$TMP/streams" > "$TMP/bad"
     report streams "$(wc -l < "$TMP/streams") data streams, size+MD5 (ntfs-3g)" "$TMP/bad"
+
+    awk -F'\t' '$1 == "bad" { print $2 "\t" $3 }' "$manifest" > "$TMP/bad_manifest"
+    compare_bad "$TMP/bad_manifest" manifest
 }
 
 check_tsk() {
@@ -190,6 +211,12 @@ check_tsk() {
     ' _ > "$TMP/streams"
     compare_streams "$TMP/streams" > "$TMP/bad"
     report streams "$(wc -l < "$TMP/streams") data streams (icat)" "$TMP/bad"
+
+    # Real runs of $BadClus:$Bad as TSK decodes them ("Starting address: 3070, length: 4")
+    istat -r "$IMG" 8 2>/dev/null | awk '
+        /^Type: / { in_bad = ($0 ~ /Name: \$Bad /); next }
+        in_bad && /Starting address: [0-9]/ { gsub(/[:,]/, " "); print $3 "\t" $5 }' > "$TMP/bad_tsk"
+    compare_bad "$TMP/bad_tsk" "istat"
 }
 
 for IMG in "${IMAGES[@]}"; do
@@ -212,6 +239,7 @@ for IMG in "${IMAGES[@]}"; do
     fi
     "$INSPECT" "$IMG" info > "$TMP/info" 2>/dev/null || { fail info "the parser rejected the image"; continue; }
     "$INSPECT" "$IMG" list 0 100000000 > "$TMP/list" 2>/dev/null
+    "$INSPECT" "$IMG" bad 2>/dev/null | merge_runs > "$TMP/bad_ours"
     if [[ -f "$manifest" ]]; then check_manifest "$manifest"; else skip manifest "no $(basename "$manifest")"; fi
     if [[ "$USE_TSK" == yes ]]; then check_tsk; else skip tsk "The Sleuth Kit not installed or --no-tsk"; fi
 done

@@ -154,6 +154,32 @@ void cmd_clusters(FileSystemContext& ctx, uint64_t chunk) {
               << " free=" << counts[0] << " used=" << counts[1] << " bad=" << counts[2] << "\n";
 }
 
+// Bad cluster runs as "<first cluster>\t<count>", read page by page through
+// analyze_clusters (what the Data Area tab paints), not from $BadClus directly
+void cmd_bad(FileSystemContext& ctx) {
+    uint64_t run_start = 0, run_length = 0;
+    auto flush = [&]() {
+        if (run_length) std::cout << run_start << "\t" << run_length << "\n";
+        run_length = 0;
+    };
+    const uint64_t chunks = cluster_chunk_count(ctx);
+    for (uint64_t chunk = 0; chunk < chunks; chunk++) {
+        ClusterStatus status = analyze_clusters(ctx, chunk);
+        for (size_t i = 0; i < status.clusters.size(); i++) {
+            const uint64_t cluster = status.start_cluster + i;
+            if (status.clusters[i] != ClusterStatus::BAD) continue;
+            if (run_length && cluster == run_start + run_length) {
+                run_length++;
+            } else {
+                flush();
+                run_start = cluster;
+                run_length = 1;
+            }
+        }
+    }
+    flush();
+}
+
 // Goes through every allocated entry with the same calls the GUI makes (summary,
 // layout, parsed attributes, attribute bytes, index trees) and every cluster page.
 // It does not compare anything: it exists to catch crashes and parser errors,
@@ -219,6 +245,7 @@ int usage(const char* prog) {
               << "  " << prog << " <image> cat <n> <type> [name]\n"
               << "  " << prog << " <image> index <n> [name]\n"
               << "  " << prog << " <image> clusters <chunk>\n"
+              << "  " << prog << " <image> bad\n"
               << "  " << prog << " <image> raw <n>\n"
               << "  " << prog << " <image> walk\n";
     return 1;
@@ -246,6 +273,7 @@ int main(int argc, char* argv[]) {
     else if (cmd == "cat") cmd_cat(*ctx, arg(3), static_cast<uint32_t>(arg(4)), sarg(5));
     else if (cmd == "index") cmd_index(*ctx, arg(3), sarg(4));
     else if (cmd == "clusters") cmd_clusters(*ctx, arg(3));
+    else if (cmd == "bad") cmd_bad(*ctx);
     else if (cmd == "raw") HexPrinter::print(read_mft_entry(*ctx, arg(3)).raw);
     else return usage(argv[0]);
     return 0;

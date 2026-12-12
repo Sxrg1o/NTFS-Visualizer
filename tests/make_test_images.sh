@@ -18,6 +18,10 @@
 #   cluster-64k     64 KiB clusters (sectors per cluster byte = 0x80). The Sleuth
 #                   Kit 4.x misreads this value (cluster size 0), so check_image.sh
 #                   compares it with ntfs-3g tools instead.                  (64 MiB)
+#   bad-clusters    A few files, then clusters 2000, 3070-3073 (across the 3072 page
+#                   boundary of the Data Area), 6500-6507 and 8190 (the last one)
+#                   marked as bad by tests/mark_bad_clusters.py, as chkdsk would:
+#                   real runs in $BadClus:$Bad and set bits in $Bitmap.    (32 MiB)
 #   corrupt         Copy of "basic" with deterministic garbage written into MFT
 #                   entries and index records. Only to check the parser doesn't
 #                   crash: there is no right answer to compare with.
@@ -25,7 +29,8 @@
 # Each image gets a .manifest next to it with what the ntfs-3g
 # driver reports for the finished volume: label, cluster counts, every name with
 # its MFT entry and parent, and the size and MD5 of every data stream (including
-# alternate data streams). tests/check_image.sh compares the parser with it.
+# alternate data streams) and, for bad-clusters, the bad cluster runs that were
+# marked. tests/check_image.sh compares the parser with it.
 # corrupt.manifest only says that the image is to be walked, not compared.
 #
 # How images are built
@@ -40,7 +45,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT_DIR="$SCRIPT_DIR/images"
 MODE=auto
 SCENARIOS=()
-ALL_SCENARIOS=(basic fragmented deep-index large-clusters cluster-64k corrupt)
+ALL_SCENARIOS=(basic fragmented deep-index large-clusters cluster-64k bad-clusters corrupt)
 DOCKER_IMAGE="debian:stable-slim"
 
 usage() {
@@ -162,6 +167,23 @@ build_large_clusters() { # image mountpoint [cluster size]
     umount_volume "$mnt"
 }
 
+# Bad clusters can't be made with mkntfs: they are written into the finished
+# (unmounted) image. Only free clusters can be marked, so the files stay small.
+build_bad_clusters() {
+    local img="$1" mnt="$2"
+    new_volume "$img" 32M BADCLUS
+    mount_volume "$img" "$mnt"
+    (
+        cd "$mnt"
+        echo "hola" > small.txt
+        head -c 1000000 /dev/urandom > data.bin
+        mkdir dir
+        for i in $(seq 1 20); do echo "file $i" > "dir/file_$i.txt"; done
+    )
+    umount_volume "$mnt"
+    BAD_RUNS="$(python3 "$SCRIPT_DIR/mark_bad_clusters.py" "$img" 2000 3070+4 6500+8 8190)"
+}
+
 # Overwrites a few bytes at fixed places (deterministic) inside MFT entries and
 # index records of a copy of the "basic" image.
 build_corrupt() {
@@ -188,6 +210,7 @@ write_manifest() { # image mountpoint
     {
         echo "# Expected values for $(basename "$img"), read back with $(ntfs-3g --version 2>&1 | head -1)"
         echo "# volume <key> <value> | name <entry> <parent entry> <name> | stream <entry> <stream> <size> <md5> <path>"
+        echo "# bad <first cluster> <count> (runs of \$BadClus:\$Bad; none means no bad clusters)"
         printf 'volume\tlabel\t%s\n' "$VOLUME_LABEL"
         printf 'volume\tcluster_size\t%s\n' "$(stat -f -c %S "$mnt")"
         printf 'volume\ttotal_clusters\t%s\n' "$(stat -f -c %b "$mnt")"
@@ -212,6 +235,7 @@ write_manifest() { # image mountpoint
                 done
             done
         )
+        [[ -z "${BAD_RUNS:-}" ]] || printf '%s\n' "$BAD_RUNS"
     } > "$out"
     umount "$mnt"
 }
@@ -221,6 +245,7 @@ build_all() { # scenarios...
     mnt="$(mktemp -d)"
     for s in "$@"; do
         local img="$OUT_DIR/$s.img"
+        BAD_RUNS=""
         echo ">> $s -> $img"
         case "$s" in
             basic) build_basic "$img" "$mnt" ;;
@@ -228,6 +253,7 @@ build_all() { # scenarios...
             deep-index) build_deep_index "$img" "$mnt" ;;
             large-clusters) build_large_clusters "$img" "$mnt" 32768 ;;
             cluster-64k) build_large_clusters "$img" "$mnt" 65536 ;;
+            bad-clusters) build_bad_clusters "$img" "$mnt" ;;
             corrupt) build_corrupt "$img" "$mnt" ;;
         esac
         rm -f "${img%.img}.manifest"
@@ -259,16 +285,17 @@ if [[ "$MODE" == docker ]]; then
     docker run --rm --privileged --device /dev/fuse \
         -e INSIDE_CONTAINER=1 -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
         -v "$SCRIPT_DIR/make_test_images.sh:/make_test_images.sh:ro" \
+        -v "$SCRIPT_DIR/mark_bad_clusters.py:/mark_bad_clusters.py:ro" \
         -v "$OUT_DIR:/out" \
         "$DOCKER_IMAGE" bash -c '
             set -e
             apt-get update -qq >/dev/null
-            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ntfs-3g attr >/dev/null 2>&1
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ntfs-3g attr python3-minimal >/dev/null 2>&1
             bash /make_test_images.sh -o /out "$@"' _ "${SCENARIOS[@]}"
 else
     [[ $EUID -eq 0 ]] || { echo "--native needs root (mounting with ntfs-3g). Try: sudo $0 --native ${SCENARIOS[*]}" >&2; exit 1; }
-    for tool in mkntfs ntfs-3g setfattr; do
-        command -v "$tool" >/dev/null || { echo "Missing $tool (packages: ntfs-3g, attr)" >&2; exit 1; }
+    for tool in mkntfs ntfs-3g setfattr python3; do
+        command -v "$tool" >/dev/null || { echo "Missing $tool (packages: ntfs-3g, attr, python3)" >&2; exit 1; }
     done
     [[ -n "${SUDO_UID:-}" ]] && export HOST_UID="$SUDO_UID" HOST_GID="$SUDO_GID"
     build_all "${SCENARIOS[@]}"
