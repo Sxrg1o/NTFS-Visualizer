@@ -136,6 +136,8 @@ make check
 
 #### Other Commands
 
+* **`make install`**: Installs `ntfs_visualizer`, `ntfs_inspect`, a desktop entry and the icon under `~/.local` (change it with `PREFIX=...`), so the app shows up in application launchers such as rofi.
+* **`make uninstall`**: Removes the files copied by the last `make install`.
 * **`make clean`**: Removes the build directory.
 * **`make help`**: Displays a list of all available commands.
 

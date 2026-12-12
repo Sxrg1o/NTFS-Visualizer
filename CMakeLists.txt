@@ -5,6 +5,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+include(GNUInstallDirs)
+
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
 endif()
@@ -47,6 +49,7 @@ target_compile_definitions(fs_analyzer PUBLIC NTFS_VISUALIZER_VERSION="${PROJECT
 if(NTFS_BUILD_TOOLS)
     add_executable(ntfs_inspect tools/ntfs_inspect.cpp)
     target_link_libraries(ntfs_inspect PRIVATE fs_analyzer)
+    install(TARGETS ntfs_inspect RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 # ---------------------------------------------------------------------------
@@ -99,4 +102,13 @@ if(NTFS_BUILD_GUI)
     )
     target_include_directories(ntfs_visualizer PRIVATE gui)
     target_link_libraries(ntfs_visualizer PRIVATE fs_analyzer Qt6::Widgets Qt6::Concurrent)
+
+    # Binary + desktop entry + icon, so app launchers (rofi, GNOME, KDE...) list it
+    install(TARGETS ntfs_visualizer RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    if(UNIX AND NOT APPLE)
+        install(FILES packaging/ntfs-visualizer.desktop
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+        install(FILES packaging/ntfs-visualizer.svg
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+    endif()
 endif()
