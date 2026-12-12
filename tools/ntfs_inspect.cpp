@@ -16,6 +16,11 @@
 #include "fs_analyzer/utils/StructReader.h"
 #include "logic/ntfs_handler.h"
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 namespace {
 
 std::unique_ptr<FileSystemContext> open_image(const std::string& path) {
@@ -96,6 +101,11 @@ void cmd_entry(FileSystemContext& ctx, uint64_t number) {
 }
 
 void cmd_cat(FileSystemContext& ctx, uint64_t number, uint32_t type, const std::string& name) {
+#ifdef _WIN32
+    // Binary output: in text mode Windows turns every 0x0A byte into 0x0D 0x0A
+    std::cout.flush();
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
     MFTEntry entry = read_mft_entry(ctx, number);
     bool found = false;
     DataAttr data = read_full_data_attribute(ctx, entry, type, name, &found);
@@ -217,6 +227,10 @@ int usage(const char* prog) {
 } // namespace
 
 int main(int argc, char* argv[]) {
+    if (argc == 2 && std::string(argv[1]) == "--version") {
+        std::cout << "ntfs_inspect " << NTFS_VISUALIZER_VERSION << "\n";
+        return 0;
+    }
     if (argc < 3) return usage(argv[0]);
     if (std::string(argv[2]) == "walk") return cmd_walk(argv[1]);
     auto ctx = open_image(argv[1]);

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NTFS Visualizer
+Comment=Read-only, educational viewer of NTFS internal structures
+Exec=ntfs_visualizer %f
+Icon=ntfs-visualizer
+Terminal=false
+Categories=System;Filesystem;
+Keywords=NTFS;MFT;filesystem;forensics;disk;

@@ -38,6 +38,8 @@ add_library(fs_analyzer STATIC
     src/logic/ntfs_handler.cpp
 )
 target_include_directories(fs_analyzer PUBLIC include src)
+# Version shown by the GUI (About) and the inspector (--version)
+target_compile_definitions(fs_analyzer PUBLIC NTFS_VISUALIZER_VERSION="${PROJECT_VERSION}")
 
 # ---------------------------------------------------------------------------
 # Command line inspector

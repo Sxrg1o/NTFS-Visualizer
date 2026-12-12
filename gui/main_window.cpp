@@ -142,8 +142,8 @@ void MainWindow::loadTheme(const QString& theme) {
 
 void MainWindow::showAbout() {
     QMessageBox::about(this, tr("About NTFS Visualizer"),
-        tr("<h3>NTFS Visualizer</h3>"
+        tr("<h3>NTFS Visualizer %2</h3>"
            "<p>Read-only, educational viewer of the internal structures of NTFS: "
            "boot sector, Master File Table, attributes, B-tree indexes and cluster allocation.</p>"
-           "<p>Parser written in C++17, interface in Qt %1.</p>").arg(QT_VERSION_STR));
+           "<p>Parser written in C++17, interface in Qt %1.</p>").arg(QStringLiteral(QT_VERSION_STR), QApplication::applicationVersion()));
 }

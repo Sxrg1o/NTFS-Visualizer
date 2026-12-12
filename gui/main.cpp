@@ -7,6 +7,7 @@
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationName("NTFS Visualizer");
+    QApplication::setApplicationVersion(QStringLiteral(NTFS_VISUALIZER_VERSION));
     QApplication::setStyle(QStyleFactory::create("Fusion"));
     Theme::loadFonts();
 

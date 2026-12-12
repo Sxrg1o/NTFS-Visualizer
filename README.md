@@ -67,11 +67,22 @@ tests/                 Test image generator and checker
 
 ---
 
+### Download
+
+Prebuilt binaries are attached to each [release](https://github.com/Sxrg1o/NTFS-Visualizer/releases):
+
+* **Linux:** `NTFS-Visualizer-<version>-linux-x86_64.AppImage` (`chmod +x` it and run it).
+* **Windows:** `NTFS-Visualizer-<version>-windows-x64.zip` (unzip it and run `ntfs_visualizer.exe`).
+
+Both include `ntfs_inspect`, the command line inspector.
+
+---
+
 ### Usage
 
 #### Prerequisites
 
-* A C++ compiler that supports C++17 (e.g., `g++`, `clang++` or MSVC)
+* A C++ compiler that supports C++17 (e.g., `g++`, `clang++` or MinGW on Windows)
 * CMake 3.19+
 * Qt 6.2+ development packages (`qt6-base` on Arch, `qt6-base-dev` on Debian/Ubuntu)
 
@@ -127,3 +138,15 @@ make check
 
 * **`make clean`**: Removes the build directory.
 * **`make help`**: Displays a list of all available commands.
+
+#### Making a Release
+
+1. Set the new version in `CMakeLists.txt` (`project(NTFSVisualizer VERSION x.y.z ...)`) and commit it.
+2. Tag that commit and push the tag:
+   ```bash
+   git tag -a vx.y.z -m "NTFS Visualizer x.y.z"
+   git push origin vx.y.z
+   ```
+3. The [Release workflow](.github/workflows/release.yml) builds the AppImage and the Windows zip and creates a **draft** release with them. Review its notes on GitHub and publish it.
+
+The workflow checks that the tag matches the CMake version. To rebuild an existing tag, run it by hand from *Actions > Release > Run workflow*.

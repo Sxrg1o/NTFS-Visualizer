@@ -1,0 +1,152 @@
+# Builds the Linux AppImage and the Windows zip and attaches them to a GitHub
+# release (created as a draft: review the notes and publish it by hand).
+#
+# Runs when a tag v* is pushed, or by hand (Actions > Release > Run workflow)
+# for a tag that already exists.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build (e.g. v2.0.0)'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  QT_VERSION: '6.8.3'
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+jobs:
+  linux:
+    name: Linux AppImage
+    # The oldest supported runner: the AppImage runs on distros with this glibc or newer
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Check that the tag matches the project version
+        run: |
+          version=$(sed -n 's/^project(NTFSVisualizer VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          echo "CMake version: $version, tag: $TAG"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG doesn't match the version in CMakeLists.txt ($version)"
+            exit 1
+          fi
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libfuse2 \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          cache: true
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+
+      - name: Package
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          base=https://github.com/linuxdeploy
+          wget -q $base/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q $base/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy*.AppImage
+          export QMAKE="$QT_ROOT_DIR/bin/qmake"
+          export VERSION="${TAG#v}"
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir \
+            --executable build/ntfs_visualizer \
+            --desktop-file packaging/ntfs-visualizer.desktop \
+            --icon-file packaging/ntfs-visualizer.svg \
+            --plugin qt --output appimage
+          mkdir dist
+          mv NTFS_Visualizer-*.AppImage "dist/NTFS-Visualizer-$VERSION-linux-x86_64.AppImage"
+          cp build/ntfs_inspect "dist/ntfs_inspect-$VERSION-linux-x86_64"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows zip
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      # MinGW (GCC), the same compiler family as on Linux
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: win64_mingw
+          tools: 'tools_mingw1310,qt.tools.win64_mingw1310 tools_ninja'
+          cache: true
+
+      # Qt's MinGW and Ninja first in PATH (the runner has other GCCs, e.g. Strawberry Perl's)
+      - name: Set up toolchain
+        run: |
+          tools="$(cygpath -u "$IQTA_TOOLS")"
+          echo "$(cygpath -w "$tools/mingw1310_64/bin")" >> "$GITHUB_PATH"
+          echo "$(cygpath -w "$tools/Ninja")" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: |
+          g++ --version
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++
+          cmake --build build
+
+      - name: Package
+        run: |
+          version="${TAG#v}"
+          dir="NTFS-Visualizer-$version-windows-x64"
+          mkdir -p "$dir"
+          cp build/ntfs_visualizer.exe build/ntfs_inspect.exe README.md "$dir/"
+          cp gui/assets/fonts/OFL.txt "$dir/OFL-IBM-Plex.txt"
+          # Qt DLLs, plugins and the MinGW runtime (also used by ntfs_inspect.exe)
+          windeployqt --release --compiler-runtime --no-translations "$dir/ntfs_visualizer.exe"
+          mkdir dist
+          7z a "dist/$dir.zip" "$dir" > /dev/null
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: NTFS Visualizer ${{ env.TAG }}
+          draft: true
+          generate_release_notes: true
+          files: dist/*
+          fail_on_unmatched_files: true
