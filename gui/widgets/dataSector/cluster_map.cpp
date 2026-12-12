@@ -4,6 +4,7 @@
 #include <QPainter>
 #include <QToolTip>
 
+#include "theme/theme.h"
 #include "utils/format.h"
 
 namespace {
@@ -12,11 +13,11 @@ constexpr int kStep = ClusterMapView::SQUARE_SIZE + ClusterMapView::SQUARE_SPACI
 
 QColor ClusterMapView::statusColor(ClusterStatus::Type status) {
     switch (status) {
-        case ClusterStatus::FREE: return QColor("#A2E691");
-        case ClusterStatus::USED: return QColor("#4FC1FF");
-        case ClusterStatus::BAD: return QColor("#E88388");
+        case ClusterStatus::FREE: return Theme::colors().green;
+        case ClusterStatus::USED: return Theme::colors().blue;
+        case ClusterStatus::BAD: return Theme::colors().red;
     }
-    return Qt::white;
+    return Theme::colors().text;
 }
 
 ClusterMapView::ClusterMapView(QWidget* parent) : QWidget(parent) {

@@ -4,17 +4,20 @@
 #include <QPainter>
 #include <QToolTip>
 
+#include "theme/theme.h"
 #include "utils/format.h"
 
 namespace {
-const QColor kHeader("#2d3a2d");
-const QColor kResident("#2d313a");
-const QColor kNonResident("#3a2d2d");
-const QColor kFreeBg("#252526");
-const QColor kFreeBorder("#888888");
-const QColor kBorder("#3c3c3c");
-const QColor kHover("#e5c07b");
-const QColor kText("#d4d4d4");
+// Same tints as the blocks of the structured view (styles.css)
+double tint() { return Theme::colors().dark ? 0.16 : 0.10; }
+QColor kHeader() { return Theme::mix(Theme::colors().surface, Theme::colors().green, tint()); }
+QColor kResident() { return Theme::mix(Theme::colors().surface, Theme::colors().blue, tint()); }
+QColor kNonResident() { return Theme::mix(Theme::colors().surface, Theme::colors().orange, tint()); }
+QColor kFreeBg() { return Theme::colors().surface; }
+QColor kFreeBorder() { return Theme::colors().subtle; }
+QColor kBorder() { return Theme::colors().borderStrong; }
+QColor kHover() { return Theme::colors().accent; }
+QColor kText() { return Theme::colors().text; }
 }
 
 MFTBlockVisualizer::MFTBlockVisualizer(QWidget* parent) : QWidget(parent) {
@@ -23,6 +26,10 @@ MFTBlockVisualizer::MFTBlockVisualizer(QWidget* parent) : QWidget(parent) {
     f.setPointSize(8);
     setFont(f);
     setMinimumWidth(200);
+    // Block colors are resolved when the layout is loaded: rebuild them
+    connect(&Theme::instance(), &Theme::changed, this, [this] {
+        if (layout_) loadLayout(*layout_);
+    });
 }
 
 void MFTBlockVisualizer::loadLayout(const logic::MFTEntryLayout& layout) {
@@ -33,7 +40,7 @@ void MFTBlockVisualizer::loadLayout(const logic::MFTEntryLayout& layout) {
     const auto& h = layout.header;
     blocks_.push_back({"header", tr("File Record Header"),
                        tr("Header + fixup array: bytes 0 - %1").arg(h.first_attr_off - 1),
-                       0, h.first_attr_off, kHeader, kBorder, false, {}});
+                       0, h.first_attr_off, kHeader(), kBorder(), false, {}});
     for (size_t i = 0; i < layout.attributes.size(); i++) {
         const auto& attr = layout.attributes[i];
         QString name = fmt::qs(attr.name);
@@ -42,16 +49,16 @@ void MFTBlockVisualizer::loadLayout(const logic::MFTEntryLayout& layout) {
         blocks_.push_back({QStringLiteral("attr_%1").arg(i), name,
                            tr("%1\nOffset %2, length %3 bytes, %4").arg(name).arg(attr.offset).arg(attr.header.length)
                                .arg(resident ? tr("resident") : tr("non-resident")),
-                           attr.offset, attr.header.length, resident ? kResident : kNonResident, kBorder, false, {}});
+                           attr.offset, attr.header.length, resident ? kResident() : kNonResident(), kBorder(), false, {}});
     }
     const uint64_t used = h.used_size;
     if (used > layout.end_marker_offset) {
         blocks_.push_back({"end", tr("End Marker"), tr("0xFFFFFFFF end marker at offset %1").arg(layout.end_marker_offset),
-                           layout.end_marker_offset, used - layout.end_marker_offset, kHeader, kBorder, false, {}});
+                           layout.end_marker_offset, used - layout.end_marker_offset, kHeader(), kBorder(), false, {}});
     }
     if (layout.free_space_size > 0) {
         blocks_.push_back({"free_space", tr("Unused Space"), tr("%1 unused bytes").arg(layout.free_space_size),
-                           used, layout.free_space_size, kFreeBg, kFreeBorder, true, {}});
+                           used, layout.free_space_size, kFreeBg(), kFreeBorder(), true, {}});
     }
     layoutBlocks();
     update();
@@ -75,13 +82,13 @@ void MFTBlockVisualizer::paintEvent(QPaintEvent*) {
     painter.setRenderHint(QPainter::Antialiasing);
     for (const Block& block : blocks_) {
         painter.save();
-        QPen pen = block.id == hovered_ ? QPen(kHover, 2) : QPen(block.border, 1);
+        QPen pen = block.id == hovered_ ? QPen(kHover(), 2) : QPen(block.border, 1);
         if (block.dashed) pen.setStyle(Qt::DashLine);
         painter.setPen(pen);
         painter.setBrush(block.color);
         painter.drawRect(block.rect);
         if (block.rect.height() > 14) {
-            painter.setPen(kText);
+            painter.setPen(kText());
             painter.drawText(block.rect, Qt::AlignCenter, block.label);
         }
         painter.restore();

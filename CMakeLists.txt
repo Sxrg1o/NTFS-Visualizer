@@ -58,6 +58,7 @@ if(NTFS_BUILD_GUI)
         gui/main.cpp
         gui/main_window.cpp gui/main_window.h
         gui/utils/format.cpp gui/utils/format.h
+        gui/theme/theme.cpp gui/theme/theme.h
         gui/widgets/menubar.cpp gui/widgets/menubar.h
         gui/widgets/welcome.cpp gui/widgets/welcome.h
         gui/widgets/tabs.cpp gui/widgets/tabs.h
@@ -84,7 +85,15 @@ if(NTFS_BUILD_GUI)
     qt_add_resources(ntfs_visualizer "assets"
         PREFIX "/"
         BASE gui
-        FILES gui/assets/styles.css
+        FILES
+            gui/assets/styles.css
+            gui/assets/fonts/IBMPlexSans-Regular.ttf
+            gui/assets/fonts/IBMPlexSans-Medium.ttf
+            gui/assets/fonts/IBMPlexSans-SemiBold.ttf
+            gui/assets/fonts/IBMPlexSans-Bold.ttf
+            gui/assets/fonts/IBMPlexMono-Regular.ttf
+            gui/assets/fonts/IBMPlexMono-Medium.ttf
+            gui/assets/fonts/IBMPlexMono-SemiBold.ttf
     )
     target_include_directories(ntfs_visualizer PRIVATE gui)
     target_link_libraries(ntfs_visualizer PRIVATE fs_analyzer Qt6::Widgets Qt6::Concurrent)

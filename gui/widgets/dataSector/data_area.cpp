@@ -1,5 +1,7 @@
 #include "widgets/dataSector/data_area.h"
 
+#include "theme/theme.h"
+
 #include <QDialog>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -107,7 +109,11 @@ QWidget* DataAreaTab::createLegend() {
     for (const auto& [name, status] : items) {
         auto* box = new QFrame(container);
         box->setFixedSize(14, 14);
-        box->setStyleSheet(QStringLiteral("background-color: %1; border-radius: 3px;").arg(ClusterMapView::statusColor(status).name()));
+        auto paint_box = [box, status = status] {
+            box->setStyleSheet(QStringLiteral("background-color: %1; border-radius: 3px;").arg(ClusterMapView::statusColor(status).name()));
+        };
+        paint_box();
+        connect(&Theme::instance(), &Theme::changed, box, paint_box);
         layout->addWidget(box);
         layout->addWidget(new QLabel(name, container));
     }

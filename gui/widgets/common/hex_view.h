@@ -63,6 +63,7 @@ private slots:
     void gotoOffset();
     void copyHex();
     void copyAscii();
+    void applyThemeColors();
 
 private:
     void refreshView();

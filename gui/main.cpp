@@ -2,11 +2,13 @@
 #include <QStyleFactory>
 
 #include "main_window.h"
+#include "theme/theme.h"
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationName("NTFS Visualizer");
     QApplication::setStyle(QStyleFactory::create("Fusion"));
+    Theme::loadFonts();
 
     MainWindow window;
     window.show();

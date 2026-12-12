@@ -53,7 +53,7 @@ CollapsibleBlock::CollapsibleBlock(const QString& identifier, QWidget* parent) :
     content_layout_->setSpacing(8);
     content_layout_->setLabelAlignment(Qt::AlignLeft);
     content_layout_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    content_frame_->setStyleSheet("background-color: transparent; border-top: 1px solid #3c3c3c;");
+    content_frame_->setObjectName("collapsibleContent");
 
     layout->addWidget(header_btn_);
     layout->addWidget(content_frame_);

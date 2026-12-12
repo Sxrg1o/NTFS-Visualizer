@@ -6,6 +6,7 @@
 #include <QPushButton>
 #include <QStyle>
 
+#include "theme/theme.h"
 #include "utils/format.h"
 
 PaginationControls::PaginationControls(bool show_last_button, QWidget* parent) : QFrame(parent) {
@@ -13,16 +14,7 @@ PaginationControls::PaginationControls(bool show_last_button, QWidget* parent) :
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(5, 5, 5, 5);
 
-    const QColor active("#d4d4d4");
-    const QColor disabled("#6a6a6a");
-    auto pair = [&](QStyle::StandardPixmap pixmap) {
-        const QIcon icon = style()->standardIcon(pixmap);
-        return IconPair{fmt::recolorIcon(icon, active), fmt::recolorIcon(icon, disabled)};
-    };
-    first_icons_ = pair(QStyle::SP_MediaSkipBackward);
-    prev_icons_ = pair(QStyle::SP_MediaSeekBackward);
-    next_icons_ = pair(QStyle::SP_MediaSeekForward);
-    last_icons_ = pair(QStyle::SP_MediaSkipForward);
+    makeIcons();
 
     first_btn_ = new QPushButton(this);
     prev_btn_ = new QPushButton(this);
@@ -54,6 +46,23 @@ PaginationControls::PaginationControls(bool show_last_button, QWidget* parent) :
     last_btn_->setVisible(show_last_button);
 
     setButtonsEnabled(false, false, false, false);
+    connect(&Theme::instance(), &Theme::changed, this, [this] {
+        makeIcons();
+        setButtonsEnabled(first_btn_->isEnabled(), prev_btn_->isEnabled(), next_btn_->isEnabled(), last_btn_->isEnabled());
+    });
+}
+
+void PaginationControls::makeIcons() {
+    const QColor active = Theme::colors().text;
+    const QColor disabled = Theme::colors().subtle;
+    auto pair = [&](QStyle::StandardPixmap pixmap) {
+        const QIcon icon = style()->standardIcon(pixmap);
+        return IconPair{fmt::recolorIcon(icon, active), fmt::recolorIcon(icon, disabled)};
+    };
+    first_icons_ = pair(QStyle::SP_MediaSkipBackward);
+    prev_icons_ = pair(QStyle::SP_MediaSeekBackward);
+    next_icons_ = pair(QStyle::SP_MediaSeekForward);
+    last_icons_ = pair(QStyle::SP_MediaSkipForward);
 }
 
 void PaginationControls::setButton(QPushButton* button, const IconPair& icons, bool enabled) {

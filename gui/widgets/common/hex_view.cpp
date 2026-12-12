@@ -1,5 +1,7 @@
 #include "widgets/common/hex_view.h"
 
+#include "theme/theme.h"
+
 #include <QApplication>
 #include <QClipboard>
 #include <QFontDatabase>
@@ -29,13 +31,16 @@ QChar printable(uint8_t byte) {
 } // namespace
 
 QColor HexView::color(int index) {
-    static const QColor palette[] = {
-        QColor(),           // Default: palette text color
-        QColor("#4FC1FF"), QColor("#A2E691"), QColor("#FFD166"),
-        QColor("#E88388"), QColor("#D4A4FF"), QColor("#4FD6BE"),
-    };
-    if (index <= 0 || index > kColorCount) return QApplication::palette().color(QPalette::Text);
-    return palette[index];
+    const Theme::Colors& theme = Theme::colors();
+    switch (index) {
+        case 1: return theme.blue;
+        case 2: return theme.green;
+        case 3: return theme.yellow;
+        case 4: return theme.red;
+        case 5: return theme.purple;
+        case 6: return theme.teal;
+        default: return theme.text;
+    }
 }
 
 /***** ASCII delegate *****/
@@ -54,7 +59,8 @@ void AsciiColorDelegate::paint(QPainter* painter, const QStyleOptionViewItem& op
     painter->save();
     painter->setFont(font_);
     const bool selected = option.state & QStyle::State_Selected;
-    painter->fillRect(option.rect, selected ? option.palette.highlight() : option.palette.base());
+    // Same selection colors as the hex cells (styles.css, #hexTableView::item:selected)
+    painter->fillRect(option.rect, selected ? Theme::colors().accent : option.palette.base().color());
 
     const QFontMetrics metrics(font_);
     int x = option.rect.left() + 2;
@@ -63,7 +69,7 @@ void AsciiColorDelegate::paint(QPainter* painter, const QStyleOptionViewItem& op
     for (int i = 0; i < bytes.size(); i++) {
         const QChar ch = printable(static_cast<uint8_t>(bytes[i]));
         const int color_index = i < colors.size() ? static_cast<uint8_t>(colors[i]) : 0;
-        painter->setPen(selected ? option.palette.highlightedText().color() : HexView::color(color_index));
+        painter->setPen(selected ? Theme::colors().onAccent : HexView::color(color_index));
         painter->drawText(x, baseline, QString(ch));
         x += metrics.horizontalAdvance(ch);
     }
@@ -79,8 +85,7 @@ QSize AsciiColorDelegate::sizeHint(const QStyleOptionViewItem& option, const QMo
 /***** Hex view *****/
 
 HexView::HexView(QWidget* parent) : QWidget(parent) {
-    hex_font_ = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    hex_font_.setPointSize(11);
+    hex_font_ = Theme::monoFont(11);
 
     auto* main_layout = new QVBoxLayout(this);
     main_layout->setContentsMargins(0, 0, 0, 0);
@@ -98,7 +103,7 @@ HexView::HexView(QWidget* parent) : QWidget(parent) {
     next_btn_->setStyleSheet("padding: 2px; font-weight: bold;");
 
     offset_label_ = new QLabel("0 / 0 bytes", this);
-    offset_label_->setStyleSheet("color: #a0a0a0; font-family: monospace;");
+    offset_label_->setObjectName("hexOffsetLabel");
     offset_label_->setAlignment(Qt::AlignCenter);
 
     goto_input_ = new QLineEdit(this);
@@ -148,6 +153,22 @@ HexView::HexView(QWidget* parent) : QWidget(parent) {
     connect(goto_input_, &QLineEdit::returnPressed, this, &HexView::gotoOffset);
     connect(copy_hex, &QPushButton::clicked, this, &HexView::copyHex);
     connect(copy_ascii, &QPushButton::clicked, this, &HexView::copyAscii);
+    connect(&Theme::instance(), &Theme::changed, this, &HexView::applyThemeColors);
+}
+
+// Byte colors are stored in the items: repaint them with the new theme
+void HexView::applyThemeColors() {
+    for (int row = 0; row < table_->rowCount(); row++) {
+        const uint64_t row_offset = current_offset_ + static_cast<uint64_t>(row) * 16;
+        for (int i = 0; i < 16; i++) {
+            QTableWidgetItem* item = table_->item(row, i + 1);
+            if (!item || item->text().isEmpty()) continue;
+            const int color_index = colorAt(row_offset + static_cast<uint64_t>(i));
+            if (color_index > 0) item->setForeground(color(color_index));
+            else item->setData(Qt::ForegroundRole, QVariant());
+        }
+    }
+    table_->viewport()->update();
 }
 
 void HexView::setData(const QByteArray& data, const std::vector<HexColorRange>& colors) {
@@ -215,7 +236,8 @@ void HexView::populateTable() {
             row_colors[i] = static_cast<char>(color_index);
             auto* item = new QTableWidgetItem(QStringLiteral("%1").arg(static_cast<uint8_t>(chunk[i]), 2, 16, QLatin1Char('0')).toUpper());
             item->setTextAlignment(Qt::AlignCenter);
-            item->setForeground(color(color_index));
+            // Uncolored bytes keep no brush, so they use the theme's text color
+            if (color_index > 0) item->setForeground(color(color_index));
             table_->setItem(row, i + 1, item);
         }
 

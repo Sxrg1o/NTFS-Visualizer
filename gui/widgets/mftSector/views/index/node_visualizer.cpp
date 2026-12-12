@@ -1,5 +1,7 @@
 #include "widgets/mftSector/views/index/node_visualizer.h"
 
+#include "theme/theme.h"
+
 #include <QFontMetrics>
 #include <QPainter>
 #include <QStyleOption>
@@ -73,7 +75,8 @@ void NodeVisualizerWidget::paintEvent(QPaintEvent*) {
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setFont(visualizerFont());
     const QFontMetrics metrics(visualizerFont());
-    const QColor node_color("#2d313a"), pen_color("#a0a0a0"), text_color("#d4d4d4");
+    const Theme::Colors& theme = Theme::colors();
+    const QColor node_color = theme.surface2, pen_color = theme.subtle, text_color = theme.text;
     const QPen line_pen(pen_color, 1);
 
     auto draw_box = [&](const QRect& rect, const QString& text) {

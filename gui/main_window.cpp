@@ -1,5 +1,7 @@
 #include "main_window.h"
 
+#include "theme/theme.h"
+
 #include <QApplication>
 #include <QFile>
 #include <QFileInfo>
@@ -135,19 +137,7 @@ void MainWindow::transitionTo(QWidget* target) {
 void MainWindow::loadTheme(const QString& theme) {
     current_theme_ = theme;
     menu_bar_->setTheme(theme);
-
-    if (theme == "dark") {
-        QFile css(":/assets/styles.css");
-        if (css.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            qApp->setStyleSheet(QString::fromUtf8(css.readAll()));
-        } else {
-            qWarning("Error finding the stylesheet resource");
-        }
-    } else {
-        // Light theme: native Fusion look with the default palette
-        qApp->setStyleSheet(QString());
-    }
-    qApp->setPalette(qApp->style()->standardPalette());
+    Theme::instance().apply(theme == "light" ? Theme::Mode::Light : Theme::Mode::Dark);
 }
 
 void MainWindow::showAbout() {

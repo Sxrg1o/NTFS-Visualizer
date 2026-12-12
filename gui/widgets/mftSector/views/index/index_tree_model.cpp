@@ -1,5 +1,7 @@
 #include "widgets/mftSector/views/index/index_tree_model.h"
 
+#include "theme/theme.h"
+
 #include <QBrush>
 #include <QColor>
 
@@ -54,8 +56,8 @@ QVariant IndexTreeModel::data(const QModelIndex& index, int role) const {
         }
     }
     if (role == Qt::ForegroundRole && index.column() == 0) {
-        if (node->type_name == "NODE") return QBrush(QColor("#e5c07b"));
-        if (node->type_name == "ROOT") return QBrush(QColor("#4FC1FF"));
+        if (node->type_name == "NODE") return QBrush(Theme::colors().accent);
+        if (node->type_name == "ROOT") return QBrush(Theme::colors().blue);
     }
     return {};
 }

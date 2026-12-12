@@ -29,6 +29,7 @@ signals:
 private:
     struct IconPair { QIcon active, disabled; };
     void setButton(QPushButton* button, const IconPair& icons, bool enabled);
+    void makeIcons();
 
     QPushButton* first_btn_;
     QPushButton* prev_btn_;

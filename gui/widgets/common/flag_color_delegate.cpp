@@ -1,21 +1,23 @@
 #include "widgets/common/flag_color_delegate.h"
 
-#include <QHash>
 #include <QPainter>
+
+#include "theme/theme.h"
 
 namespace {
 
 QColor colorFor(const QString& word) {
-    static const QHash<QString, QColor> colors = {
-        {"SYSTEM", QColor("#569cd6")},
-        {"ARCHIVE", QColor("#ce9178")},
-        {"READ_ONLY", QColor("#808080")},
-        {"HIDDEN", QColor("#65cf63")},
-        {"DIRECTORY", QColor("#ed5c77")},
-    };
+    const Theme::Colors& theme = Theme::colors();
     QString key = word.toUpper();
     key.replace('-', '_');
-    return colors.value(key, QColor("#d4d4d4"));
+    if (key == "SYSTEM") return theme.blue;
+    if (key == "ARCHIVE") return theme.orange;
+    if (key == "READ_ONLY") return theme.muted;
+    if (key == "HIDDEN") return theme.green;
+    if (key == "DIRECTORY") return theme.red;
+    if (key == "SPARSE") return theme.purple;
+    if (key == "COMPRESSED") return theme.teal;
+    return theme.text;
 }
 
 } // namespace
