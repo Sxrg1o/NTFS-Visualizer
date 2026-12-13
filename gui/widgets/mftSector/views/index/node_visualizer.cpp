@@ -6,7 +6,7 @@
 #include <QPainter>
 #include <QStyleOption>
 
-#include "logic/models.h"
+#include "logic/ntfs_models.h"
 #include "utils/format.h"
 
 namespace {

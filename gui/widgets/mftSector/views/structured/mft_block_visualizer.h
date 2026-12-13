@@ -5,7 +5,7 @@
 #include <optional>
 #include <vector>
 
-#include "logic/models.h"
+#include "logic/ntfs_models.h"
 
 // Proportional drawing of an MFT record: header, attributes, end marker and free space
 class MFTBlockVisualizer : public QWidget {

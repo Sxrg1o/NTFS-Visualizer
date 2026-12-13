@@ -1,9 +1,11 @@
 #pragma once
 
 #include <QObject>
+#include <QStringList>
 
 class QAction;
 class QMainWindow;
+class QMenu;
 class QMenuBar;
 
 class MenuBar : public QObject {
@@ -12,7 +14,8 @@ public:
     explicit MenuBar(QMainWindow* main_window);
 
     void setRefreshEnabled(bool enabled);
-    void setViewActionsEnabled(bool enabled);
+    // Fills View with one entry (Ctrl+1, Ctrl+2...) per tab; empty when no image is open
+    void setViewTabs(const QStringList& titles);
     void setTheme(const QString& theme);
 
 signals:
@@ -28,5 +31,5 @@ private:
     QAction* action_refresh_;
     QAction* theme_dark_;
     QAction* theme_light_;
-    QList<QAction*> view_actions_;
+    QMenu* menu_view_;
 };

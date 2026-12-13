@@ -6,7 +6,7 @@
 #include <memory>
 #include <string>
 
-namespace logic { class NtfsHandler; }
+namespace logic { class FsHandler; }
 namespace platform { class DeviceGrant; }
 class LoadingScreen;
 class MenuBar;
@@ -15,7 +15,7 @@ class Tabs;
 class WelcomeScreen;
 
 struct LoadResult {
-    std::shared_ptr<logic::NtfsHandler> handler;
+    std::shared_ptr<logic::FsHandler> handler;
     // Partition opened with the system's authorization (null for images)
     std::shared_ptr<platform::DeviceGrant> grant;
     QString error;
@@ -47,7 +47,7 @@ private:
     Tabs* tabs_screen_;
     MenuBar* menu_bar_;
 
-    std::shared_ptr<logic::NtfsHandler> handler_;
+    std::shared_ptr<logic::FsHandler> handler_;
     QString current_path_;
     bool current_is_partition_ = false;
     // Kept while a partition opened with authorization is shown: Refresh reuses it

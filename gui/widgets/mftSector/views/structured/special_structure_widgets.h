@@ -5,7 +5,7 @@
 
 #include <functional>
 
-#include "logic/models.h"
+#include "logic/ntfs_models.h"
 
 class QFormLayout;
 class QPushButton;

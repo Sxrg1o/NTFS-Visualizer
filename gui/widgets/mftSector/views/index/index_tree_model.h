@@ -4,7 +4,7 @@
 
 #include <memory>
 
-#include "logic/models.h"
+#include "logic/ntfs_models.h"
 
 class IndexTreeModel : public QAbstractItemModel {
     Q_OBJECT

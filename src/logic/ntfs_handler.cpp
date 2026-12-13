@@ -185,26 +185,20 @@ std::unique_ptr<NtfsHandler> NtfsHandler::open(const std::string& path, bool is_
         set_error(open_error);
         return nullptr;
     }
-    return from_context(std::move(context), path, is_partition, error);
-}
-
-std::unique_ptr<NtfsHandler> NtfsHandler::open(std::unique_ptr<Reader> reader, const std::string& path,
-                                               bool is_partition, std::string* error) {
-    return from_context(create_context(std::move(reader)), path, is_partition, error);
-}
-
-std::unique_ptr<NtfsHandler> NtfsHandler::from_context(std::unique_ptr<FileSystemContext> context,
-                                                       const std::string& path, bool is_partition,
-                                                       std::string* error) {
-    auto set_error = [&](const std::string& message) { if (error) *error = message; };
-    if (!context) {
-        set_error("Could not open '" + path + "'.");
-        return nullptr;
-    }
     if (identify_filesystem(*context) != FSType::FS_NTFS) {
         set_error("'" + path + "' is not an NTFS file system: its boot sector does not have the "
-                  "\"NTFS    \" signature. NTFS Visualizer opens a partition or a partition image, "
-                  "not a whole disk with a partition table (for example /dev/sdb1, not /dev/sdb).");
+                  "\"NTFS    \" signature.");
+        return nullptr;
+    }
+    return create(std::move(context), path, is_partition, error);
+}
+
+std::unique_ptr<NtfsHandler> NtfsHandler::create(std::unique_ptr<FileSystemContext> context,
+                                                 const std::string& path, bool is_partition,
+                                                 std::string* error) {
+    auto set_error = [&](const std::string& message) { if (error) *error = message; };
+    if (!context || context->type != FSType::FS_NTFS) {
+        set_error("'" + path + "' is not an NTFS file system.");
         return nullptr;
     }
     std::string init_error;
@@ -213,10 +207,8 @@ std::unique_ptr<NtfsHandler> NtfsHandler::from_context(std::unique_ptr<FileSyste
         return nullptr;
     }
 
-    std::unique_ptr<NtfsHandler> handler(new NtfsHandler());
+    std::unique_ptr<NtfsHandler> handler(new NtfsHandler(path, is_partition));
     handler->context_ = std::move(context);
-    handler->path_ = path;
-    handler->is_partition_ = is_partition;
 
     // Whole-volume statistics are computed once (it reads all of $Bitmap)
     const auto& meta = std::get<NTFSImage>(handler->context_->metadata);
@@ -299,6 +291,12 @@ ClusterChunk NtfsHandler::cluster_chunk(uint64_t page) {
 std::vector<uint8_t> NtfsHandler::raw_cluster_bytes(uint64_t cluster_number) {
     std::lock_guard<std::mutex> lock(mutex_);
     return read_raw_cluster(*context_, cluster_number);
+}
+
+uint64_t NtfsHandler::cluster_byte_offset(uint64_t cluster_number) const {
+    // NTFS numbers clusters from the start of the volume (cluster 0 = boot sector).
+    // data_area_ does not change after create(): no lock needed
+    return cluster_number * data_area_.cluster_size_bytes;
 }
 
 /***** MFT *****/

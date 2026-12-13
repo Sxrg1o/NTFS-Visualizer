@@ -9,14 +9,14 @@
 #include <QScrollArea>
 #include <QVBoxLayout>
 
-#include "logic/ntfs_handler.h"
+#include "logic/fs_handler.h"
 #include "utils/format.h"
 #include "widgets/common/hex_view.h"
 #include "widgets/common/pagination.h"
 #include "widgets/dataSector/cluster_map.h"
 #include "widgets/dataSector/stats_panel.h"
 
-DataAreaTab::DataAreaTab(std::shared_ptr<logic::NtfsHandler> handler, QWidget* parent)
+DataAreaTab::DataAreaTab(std::shared_ptr<logic::FsHandler> handler, QWidget* parent)
     : QWidget(parent), logic_(std::move(handler)) {
     auto* main_layout = new QHBoxLayout(this);
     auto* left = new QVBoxLayout();
@@ -55,7 +55,7 @@ DataAreaTab::DataAreaTab(std::shared_ptr<logic::NtfsHandler> handler, QWidget* p
     connect(cluster_map_, &ClusterMapView::clusterClicked, this, &DataAreaTab::showClusterDetail);
     connect(cluster_map_, &ClusterMapView::clusterHovered, this, [this](uint64_t cluster) {
         status_bar_->setText(tr("Cluster: %1  (byte offset %2)").arg(fmt::groupDigits(cluster),
-                             fmt::groupDigits(cluster * info_.cluster_size_bytes)));
+                             fmt::groupDigits(logic_->cluster_byte_offset(cluster))));
     });
 }
 
@@ -87,9 +87,10 @@ void DataAreaTab::showClusterDetail(uint64_t cluster) {
     dialog.setWindowTitle(tr("Cluster #%1 - Raw Data").arg(fmt::groupDigits(cluster)));
     dialog.setMinimumSize(800, 600);
     auto* layout = new QVBoxLayout(&dialog);
+    const uint64_t offset = logic_->cluster_byte_offset(cluster);
     auto* info = new QLabel(tr("Byte offset in the volume: %1 (0x%2)")
-                                .arg(fmt::groupDigits(cluster * info_.cluster_size_bytes))
-                                .arg(cluster * info_.cluster_size_bytes, 0, 16), &dialog);
+                                .arg(fmt::groupDigits(offset))
+                                .arg(offset, 0, 16), &dialog);
     auto* hex_view = new HexView(&dialog);
     hex_view->setData(QByteArray(reinterpret_cast<const char*>(bytes.data()), static_cast<qsizetype>(bytes.size())));
     layout->addWidget(info);

@@ -4,7 +4,7 @@
 
 #include <optional>
 
-#include "logic/models.h"
+#include "logic/ntfs_models.h"
 
 class QLabel;
 class QPushButton;

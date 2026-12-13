@@ -8,6 +8,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "fs_analyzer/core/cluster_status.h"
+
 /* Adapted from
  * Carrier - File System Forensic Analysis Chapter 13: NTFS Data Structures
  * and The Sleuth Kit source code (tsk/fs/tsk_ntfs.h) */
@@ -351,16 +353,6 @@ NTFS_STRUCT_BEGIN(SDHKey) {
 } NTFS_STRUCT_END(SDHKey)
 
 /**** Complete data structures for NTFS ****/
-
-struct ClusterStatus {
-    enum Type {
-        FREE = 0,
-        USED = 1,
-        BAD = 2
-    };
-    uint64_t start_cluster = 0;
-    std::vector<Type> clusters;
-};
 
 struct MFTAttr {
     MFTAttrHeader header{};

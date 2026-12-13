@@ -24,16 +24,9 @@ MenuBar::MenuBar(QMainWindow* main_window) : QObject(main_window) {
     QAction* action_exit = menu_file->addAction(tr("Exit"));
     action_exit->setShortcut(QKeySequence::Quit);
 
-    // View
-    QMenu* menu_view = menubar->addMenu(tr("View"));
-    const QStringList tabs = {tr("Boot Sector"), tr("MFT"), tr("Data Area")};
-    for (int i = 0; i < tabs.size(); i++) {
-        QAction* action = menu_view->addAction(tabs[i]);
-        action->setShortcut(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(Qt::Key_1 + i)));
-        action->setEnabled(false);
-        connect(action, &QAction::triggered, this, [this, i] { emit tabRequested(i); });
-        view_actions_.append(action);
-    }
+    // View (filled by setViewTabs)
+    menu_view_ = menubar->addMenu(tr("View"));
+    setViewTabs({});
 
     // Options
     QMenu* menu_options = menubar->addMenu(tr("Options"));
@@ -56,8 +49,17 @@ MenuBar::MenuBar(QMainWindow* main_window) : QObject(main_window) {
 
 void MenuBar::setRefreshEnabled(bool enabled) { action_refresh_->setEnabled(enabled); }
 
-void MenuBar::setViewActionsEnabled(bool enabled) {
-    for (QAction* action : view_actions_) action->setEnabled(enabled);
+void MenuBar::setViewTabs(const QStringList& titles) {
+    menu_view_->clear();
+    if (titles.isEmpty()) {
+        menu_view_->addAction(tr("No image open"))->setEnabled(false);
+        return;
+    }
+    for (int i = 0; i < titles.size(); i++) {
+        QAction* action = menu_view_->addAction(titles[i]);
+        if (i < 9) action->setShortcut(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(Qt::Key_1 + i)));
+        connect(action, &QAction::triggered, this, [this, i] { emit tabRequested(i); });
+    }
 }
 
 void MenuBar::setTheme(const QString& theme) {

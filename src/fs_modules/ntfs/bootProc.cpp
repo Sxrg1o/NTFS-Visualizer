@@ -1,5 +1,7 @@
 #include "fs_analyzer/ntfs/bootProc.h"
 
+#include <cstddef>
+#include <cstring>
 #include <iostream>
 
 #include "fs_analyzer/ntfs/attrProc.h"
@@ -47,6 +49,13 @@ uint32_t decode_record_size(uint8_t raw_value, uint64_t cluster_size) {
 }
 
 // Reading boot sector and storing some information in the global image struct
+bool is_ntfs_boot_sector(const uint8_t* sector, size_t size) {
+    uint64_t oem_name = 0;
+    if (size < offsetof(BootSector, oem_name) + sizeof(oem_name)) return false;
+    std::memcpy(&oem_name, sector + offsetof(BootSector, oem_name), sizeof(oem_name));
+    return oem_name == NTFS_MAGIC;
+}
+
 bool read_boot_sector(FileSystemContext& context, std::string* error) {
     BootSector bs = {};
     // Boot sector always at offset 0 (cluster 0 sector 0)

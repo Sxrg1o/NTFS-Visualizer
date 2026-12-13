@@ -6,12 +6,16 @@
 #include "fs_analyzer/core/read.h"
 #include "fs_analyzer/ntfs/ntfs_structures.h"
 
+// File systems the parser knows. A new one also needs its metadata type in
+// FSMetadata and an entry in the probe table of dispatcher.cpp.
 enum class FSType {
-    FS_NTFS,
-    FS_UNKNOWN  // etc
+    FS_UNKNOWN,
+    FS_NTFS
 };
 
-using FSMetadata = std::variant<NTFSImage>;
+// Metadata of the identified file system. std::monostate until
+// identify_filesystem() recognizes it.
+using FSMetadata = std::variant<std::monostate, NTFSImage>;
 
 struct FileSystemContext {
     std::unique_ptr<Reader> reader;

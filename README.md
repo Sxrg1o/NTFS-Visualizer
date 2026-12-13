@@ -53,11 +53,23 @@ The graphical interface offers multiple specialized views for analysis:
 include/fs_analyzer/   Parser headers (core reader, NTFS structures and modules)
 src/core/              Reader and file system detection
 src/fs_modules/ntfs/   NTFS parsing: boot sector, MFT entries, attributes, indexes, clusters
-src/logic/             NtfsHandler: view models consumed by the GUI
+src/logic/             FsHandler (common views) and NtfsHandler: view models consumed by the GUI
 gui/                   Qt 6 interface (widgets mirror the tabs of the application)
 tools/ntfs_inspect.cpp Command line inspector, useful to compare with The Sleuth Kit
 tests/                 Test image generator and checker
 ```
+
+#### Adding a File System
+
+The parser and the GUI only depend on a file system in these places:
+
+1. `include/fs_analyzer/core/context.h`: a value in `FSType` and the type of its metadata in `FSMetadata`.
+2. `src/core/dispatcher.cpp`: an entry in `kProbes` with its name and a function that recognizes its boot sector.
+3. `src/fs_modules/<fs>/`: the parser, as free functions over `FileSystemContext` (like `src/fs_modules/ntfs/`), added to `fs_analyzer` in `CMakeLists.txt`.
+4. `src/logic/<fs>_handler.*`: a class derived from `logic::FsHandler`, which gives the Boot Sector and Data Area tabs, plus the methods of its own views; and its case in `from_context()` (`src/logic/fs_handler.cpp`).
+5. `gui/widgets/tabs.cpp`: its case in `Tabs::addFileSystemTabs()` for its own tabs (the View menu follows the tabs).
+
+The `switch` statements over `FSType` have no `default`, so the compiler warns about each place a new type is missing.
 
 ---
 

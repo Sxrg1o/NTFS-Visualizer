@@ -8,28 +8,29 @@
 #include <vector>
 
 #include "fs_analyzer/core/context.h"
-#include "logic/models.h"
+#include "logic/fs_handler.h"
+#include "logic/ntfs_models.h"
 
 namespace logic {
 
-// Facade over the parsing core: every method returns ready-to-display models.
-// Methods are serialized with a mutex so the handler can be used from worker threads.
-class NtfsHandler {
+// NTFS handler: facade over the NTFS parsing core. Every method returns
+// ready-to-display models. Methods are serialized with a mutex so the handler
+// can be used from worker threads.
+class NtfsHandler : public FsHandler {
 public:
-    // Opens and validates an image (or a raw partition when `is_partition`).
-    // Returns nullptr and fills `error` on failure.
+    // Opens and validates an NTFS image (or a raw partition when
+    // `is_partition`). Returns nullptr and fills `error` on failure. The GUI
+    // uses open_handler(), which accepts any supported file system.
     static std::unique_ptr<NtfsHandler> open(const std::string& path, bool is_partition, std::string* error);
-    // Same, from a reader that is already open (`path` is only used in messages)
-    static std::unique_ptr<NtfsHandler> open(std::unique_ptr<Reader> reader, const std::string& path,
-                                             bool is_partition, std::string* error);
+    // Loads the metadata of a context already identified as NTFS
+    static std::unique_ptr<NtfsHandler> create(std::unique_ptr<FileSystemContext> context, const std::string& path,
+                                               bool is_partition, std::string* error);
 
-    const std::string& path() const { return path_; }
-    bool is_partition() const { return is_partition_; }
-
-    BootSectorInfo boot_sector_info();
-    DataAreaInfo data_area_info();
-    ClusterChunk cluster_chunk(uint64_t page);
-    std::vector<uint8_t> raw_cluster_bytes(uint64_t cluster_number);
+    BootSectorInfo boot_sector_info() override;
+    DataAreaInfo data_area_info() override;
+    ClusterChunk cluster_chunk(uint64_t page) override;
+    std::vector<uint8_t> raw_cluster_bytes(uint64_t cluster_number) override;
+    uint64_t cluster_byte_offset(uint64_t cluster_number) const override;
 
     uint64_t mft_entry_count();
     // Allocated entries starting at `start_entry`; second = slots examined
@@ -43,15 +44,11 @@ public:
     std::unique_ptr<IndexTreeDisplayNode> index_tree(uint64_t entry_number, const std::string& name);
 
 private:
-    NtfsHandler() = default;
-    static std::unique_ptr<NtfsHandler> from_context(std::unique_ptr<FileSystemContext> context,
-                                                     const std::string& path, bool is_partition, std::string* error);
+    NtfsHandler(const std::string& path, bool is_partition) : FsHandler(FSType::FS_NTFS, path, is_partition) {}
     MFTEntrySummary build_summary(MFTEntry& entry);
     std::vector<AttributeField> parse_fields(uint32_t type, const std::vector<uint8_t>& data);
 
     std::unique_ptr<FileSystemContext> context_;
-    std::string path_;
-    bool is_partition_ = false;
     DataAreaInfo data_area_;
     std::mutex mutex_;
 };

@@ -3,7 +3,7 @@
 #include <QFrame>
 #include <QWidget>
 
-#include "logic/models.h"
+#include "logic/ntfs_models.h"
 #include "widgets/common/hex_view.h"
 
 class QGridLayout;

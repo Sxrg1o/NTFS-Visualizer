@@ -19,7 +19,7 @@
 
 #include "fs_analyzer/core/dispatcher.h"
 #include "fs_analyzer/core/read.h"
-#include "logic/ntfs_handler.h"
+#include "logic/fs_handler.h"
 #include "platform/device_access.h"
 #include "widgets/common/loading_screen.h"
 #include "widgets/menubar.h"
@@ -93,7 +93,7 @@ LoadResult open_source(const std::string& path, bool is_partition, void* window,
             error = describe_open_error(path, is_partition, *reader);
             return;
         }
-        result.handler = logic::NtfsHandler::open(std::move(reader), path, is_partition, &error);
+        result.handler = logic::open_handler(std::move(reader), path, is_partition, &error);
         if (result.handler) result.grant = from;
     };
 
@@ -102,7 +102,7 @@ LoadResult open_source(const std::string& path, bool is_partition, void* window,
     } else {
         auto reader = std::make_unique<FileReader>();
         if (reader->open(path)) {
-            result.handler = logic::NtfsHandler::open(std::move(reader), path, is_partition, &error);
+            result.handler = logic::open_handler(std::move(reader), path, is_partition, &error);
         } else {
             error = describe_open_error(path, is_partition, *reader);
             const bool device = is_partition || is_device_path(path);
@@ -139,7 +139,7 @@ void MainWindow::startImageLoad(const QString& path, bool is_partition) {
     current_path_ = path;
     current_is_partition_ = is_partition;
     menu_bar_->setRefreshEnabled(false);
-    menu_bar_->setViewActionsEnabled(false);
+    menu_bar_->setViewTabs({});
     loading_screen_->setTitle(tr("Processing %1...").arg(QFileInfo(path).fileName()));
     stack_->setCurrentWidget(loading_screen_);
 
@@ -180,7 +180,7 @@ void MainWindow::onLoadFinished() {
     device_grant_ = result.grant;
     tabs_screen_->setupViews(handler_);
     menu_bar_->setRefreshEnabled(true);
-    menu_bar_->setViewActionsEnabled(true);
+    menu_bar_->setViewTabs(tabs_screen_->tabTitles());
     setWindowTitle(tr("NTFS Visualizer - %1").arg(QFileInfo(current_path_).fileName()));
     transitionTo(tabs_screen_);
 }

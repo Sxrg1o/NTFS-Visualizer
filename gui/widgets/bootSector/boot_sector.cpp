@@ -8,11 +8,11 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
-#include "logic/ntfs_handler.h"
+#include "logic/fs_handler.h"
 #include "utils/format.h"
 #include "widgets/common/hex_view.h"
 
-BootSectorTab::BootSectorTab(std::shared_ptr<logic::NtfsHandler> handler, QWidget* parent)
+BootSectorTab::BootSectorTab(std::shared_ptr<logic::FsHandler> handler, QWidget* parent)
     : QWidget(parent), logic_(std::move(handler)) {
     auto* main_layout = new QHBoxLayout(this);
     main_layout->setContentsMargins(20, 20, 20, 20);

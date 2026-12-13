@@ -37,6 +37,7 @@ add_library(fs_analyzer STATIC
     src/fs_modules/ntfs/entryProc.cpp
     src/fs_modules/ntfs/idxProc.cpp
     # Application logic: turns parser structures into view models
+    src/logic/fs_handler.cpp
     src/logic/ntfs_handler.cpp
 )
 target_include_directories(fs_analyzer PUBLIC include src)

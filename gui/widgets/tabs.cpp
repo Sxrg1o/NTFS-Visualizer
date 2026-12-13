@@ -7,6 +7,8 @@
 #include "widgets/dataSector/data_area.h"
 #include "widgets/mftSector/mft_tab.h"
 
+#include "logic/ntfs_handler.h"
+
 Tabs::Tabs(QWidget* parent) : QWidget(parent) {
     tab_widget_ = new QTabWidget(this);
     auto* layout = new QVBoxLayout(this);
@@ -25,20 +27,18 @@ void Tabs::clearViews() {
         page->deleteLater();
     }
     boot_sector_view_ = nullptr;
-    mft_view_ = nullptr;
     data_area_view_ = nullptr;
     data_area_loaded_ = false;
 }
 
-void Tabs::setupViews(std::shared_ptr<logic::NtfsHandler> handler) {
+void Tabs::setupViews(std::shared_ptr<logic::FsHandler> handler) {
     clearViews();
     QSignalBlocker blocker(tab_widget_);
 
     boot_sector_view_ = new BootSectorTab(handler);
     tab_widget_->addTab(boot_sector_view_, tr("Boot Sector"));
 
-    mft_view_ = new MFTTab(handler);
-    tab_widget_->addTab(mft_view_, tr("MFT"));
+    addFileSystemTabs(handler);
 
     data_area_view_ = new DataAreaTab(handler);
     tab_widget_->addTab(data_area_view_, tr("Data Area"));
@@ -46,12 +46,32 @@ void Tabs::setupViews(std::shared_ptr<logic::NtfsHandler> handler) {
     tab_widget_->setCurrentIndex(0);
 }
 
+// Tabs of a single file system, shown between Boot Sector and Data Area. They
+// get the handler of their file system, with the methods of their views.
+void Tabs::addFileSystemTabs(const std::shared_ptr<logic::FsHandler>& handler) {
+    switch (handler->type()) {
+    case FSType::FS_NTFS: {
+        auto ntfs = std::static_pointer_cast<logic::NtfsHandler>(handler);
+        tab_widget_->addTab(new MFTTab(ntfs), tr("MFT"));
+        break;
+    }
+    case FSType::FS_UNKNOWN:
+        break;
+    }
+}
+
+QStringList Tabs::tabTitles() const {
+    QStringList titles;
+    for (int i = 0; i < tab_widget_->count(); i++) titles.append(tab_widget_->tabText(i));
+    return titles;
+}
+
 void Tabs::setCurrentTab(int index) {
     if (index >= 0 && index < tab_widget_->count()) tab_widget_->setCurrentIndex(index);
 }
 
 void Tabs::onTabChanged(int index) {
-    // The data area reads $Bitmap: load it only when the tab is first shown
+    // The data area reads the whole allocation map: load it only when the tab is first shown
     if (tab_widget_->widget(index) == data_area_view_ && data_area_view_ && !data_area_loaded_) {
         data_area_view_->loadInitialData();
         data_area_loaded_ = true;

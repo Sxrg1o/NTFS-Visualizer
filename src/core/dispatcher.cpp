@@ -1,7 +1,7 @@
 #include "fs_analyzer/core/dispatcher.h"
 
 #include "fs_analyzer/core/read.h"
-#include "fs_analyzer/ntfs/ntfs_structures.h"
+#include "fs_analyzer/ntfs/bootProc.h"
 
 bool is_device_path(const std::string& path) {
     return path.rfind("/dev/", 0) == 0 || path.rfind("\\\\.\\", 0) == 0;
@@ -44,6 +44,25 @@ std::string open_error_message(const std::string& path, bool device, OpenError e
     }
 }
 
+/***** File system identification *****/
+
+// Bytes read from the start of the volume and handed to every probe
+constexpr size_t kProbeSize = 512;
+
+struct FileSystemProbe {
+    FSType type;
+    const char* name;
+    // True when the first bytes of the volume belong to this file system
+    bool (*matches)(const uint8_t* sector, size_t size);
+    // Puts the (still empty) metadata of the file system in the context
+    void (*init_metadata)(FSMetadata& metadata);
+};
+
+// Probed in order: put the most specific signatures first
+const FileSystemProbe kProbes[] = {
+    {FSType::FS_NTFS, "NTFS", is_ntfs_boot_sector, [](FSMetadata& m) { m.emplace<NTFSImage>(); }},
+};
+
 } // namespace
 
 std::string describe_open_error(const std::string& path, bool is_partition, const Reader& reader) {
@@ -73,19 +92,37 @@ std::unique_ptr<FileSystemContext> create_context(const std::string& file_path, 
     return context;
 }
 
+const char* fs_type_name(FSType type) {
+    for (const FileSystemProbe& probe : kProbes) {
+        if (probe.type == type) return probe.name;
+    }
+    return "unknown";
+}
+
+std::string supported_filesystems() {
+    std::string names;
+    for (const FileSystemProbe& probe : kProbes) {
+        if (!names.empty()) names += ", ";
+        names += probe.name;
+    }
+    return names;
+}
+
 FSType identify_filesystem(FileSystemContext& context) {
+    context.type = FSType::FS_UNKNOWN;
+    context.metadata.emplace<std::monostate>();
     if (!context.reader) return FSType::FS_UNKNOWN;
 
-    uint64_t oem_name = 0;
-    if (!context.reader->read_exact(3, reinterpret_cast<uint8_t*>(&oem_name), sizeof(oem_name))) {
-        return FSType::FS_UNKNOWN;
-    }
+    uint8_t sector[kProbeSize] = {};
+    const int64_t got = context.reader->read_at(0, sector, sizeof(sector));
+    if (got <= 0) return FSType::FS_UNKNOWN;
 
-    if (oem_name == NTFS_MAGIC) {
-        context.type = FSType::FS_NTFS;
-        context.metadata.emplace<NTFSImage>();
-        return FSType::FS_NTFS;
+    for (const FileSystemProbe& probe : kProbes) {
+        if (probe.matches(sector, static_cast<size_t>(got))) {
+            context.type = probe.type;
+            probe.init_metadata(context.metadata);
+            return probe.type;
+        }
     }
-
     return FSType::FS_UNKNOWN;
 }

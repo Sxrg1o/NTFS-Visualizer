@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "fs_analyzer/ntfs/ntfs_structures.h"
+#include "fs_analyzer/core/cluster_status.h"
 
 class ClusterMapView : public QWidget {
     Q_OBJECT

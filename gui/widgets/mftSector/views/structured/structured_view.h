@@ -2,7 +2,7 @@
 
 #include <QWidget>
 
-#include "logic/models.h"
+#include "logic/ntfs_models.h"
 
 class MFTBlockVisualizer;
 class MFTDetailInspector;

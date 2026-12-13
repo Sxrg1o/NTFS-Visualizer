@@ -4,7 +4,7 @@
 
 #include <memory>
 
-#include "logic/models.h"
+#include "logic/ntfs_models.h"
 
 namespace logic { class NtfsHandler; }
 class AttributeView;

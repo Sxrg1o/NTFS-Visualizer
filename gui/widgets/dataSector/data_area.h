@@ -6,7 +6,7 @@
 
 #include "logic/models.h"
 
-namespace logic { class NtfsHandler; }
+namespace logic { class FsHandler; }
 class ClusterMapView;
 class PaginationControls;
 class QLabel;
@@ -15,7 +15,7 @@ class StatisticsPanel;
 class DataAreaTab : public QWidget {
     Q_OBJECT
 public:
-    explicit DataAreaTab(std::shared_ptr<logic::NtfsHandler> handler, QWidget* parent = nullptr);
+    explicit DataAreaTab(std::shared_ptr<logic::FsHandler> handler, QWidget* parent = nullptr);
     void loadInitialData();
 
 private slots:
@@ -25,7 +25,7 @@ private slots:
 private:
     QWidget* createLegend();
 
-    std::shared_ptr<logic::NtfsHandler> logic_;
+    std::shared_ptr<logic::FsHandler> logic_;
     logic::DataAreaInfo info_;
     int64_t current_page_ = 0;
     int64_t total_pages_ = 0;
