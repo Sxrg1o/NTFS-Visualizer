@@ -14,7 +14,13 @@
 #include <QStyleFactory>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <functional>
+#include <memory>
+
+#include "fs_analyzer/core/dispatcher.h"
+#include "fs_analyzer/core/read.h"
 #include "logic/ntfs_handler.h"
+#include "platform/device_access.h"
 #include "widgets/common/loading_screen.h"
 #include "widgets/menubar.h"
 #include "widgets/tabs.h"
@@ -71,6 +77,58 @@ void MainWindow::openPartition() {
     if (ok && !device.trimmed().isEmpty()) startImageLoad(device.trimmed(), true);
 }
 
+namespace {
+
+// Runs on a worker thread. Opens `path`; when it is a partition the user may not
+// read, asks the system for access (password dialog / UAC prompt) instead of
+// failing. `grant` comes in with the previous authorization for this path (File >
+// Refresh) and goes out with the one in use, if any.
+LoadResult open_source(const std::string& path, bool is_partition, void* window,
+                       std::shared_ptr<platform::DeviceGrant> grant, const std::function<void()>& on_prompt) {
+    LoadResult result;
+    std::string error;
+    auto open_with = [&](const std::shared_ptr<platform::DeviceGrant>& from) {
+        auto reader = std::make_unique<FileReader>();
+        if (!reader->adopt(from->duplicate(), from->raw_device())) {
+            error = describe_open_error(path, is_partition, *reader);
+            return;
+        }
+        result.handler = logic::NtfsHandler::open(std::move(reader), path, is_partition, &error);
+        if (result.handler) result.grant = from;
+    };
+
+    if (grant && grant->path() == path) {
+        open_with(grant);
+    } else {
+        auto reader = std::make_unique<FileReader>();
+        if (reader->open(path)) {
+            result.handler = logic::NtfsHandler::open(std::move(reader), path, is_partition, &error);
+        } else {
+            error = describe_open_error(path, is_partition, *reader);
+            const bool device = is_partition || is_device_path(path);
+            if (device && reader->open_error() == OpenError::PermissionDenied) {
+                on_prompt();
+                const platform::GrantResult asked = platform::request_device_access(path, window);
+                switch (asked.status) {
+                case platform::GrantStatus::Granted:
+                    open_with(asked.grant);
+                    break;
+                case platform::GrantStatus::Cancelled:
+                    error = "Access to the partition was not granted.\n\n" + error;
+                    break;
+                default:
+                    if (!asked.message.empty()) error += "\n\n(Could not ask the system for access: " + asked.message + ")";
+                    break;
+                }
+            }
+        }
+    }
+    if (!result.handler) result.error = QString::fromStdString(error);
+    return result;
+}
+
+} // namespace
+
 void MainWindow::startImageLoad(const QString& path, bool is_partition) {
     if (load_watcher_.isRunning()) return;
 
@@ -86,13 +144,17 @@ void MainWindow::startImageLoad(const QString& path, bool is_partition) {
     stack_->setCurrentWidget(loading_screen_);
 
     const std::string std_path = path.toStdString();
-    load_watcher_.setFuture(QtConcurrent::run([std_path, is_partition]() {
-        LoadResult result;
-        std::string error;
-        auto handler = logic::NtfsHandler::open(std_path, is_partition, &error);
-        if (handler) result.handler = std::move(handler);
-        else result.error = QString::fromStdString(error);
-        return result;
+    void* window = reinterpret_cast<void*>(winId());   // Parent of the UAC prompt (Windows)
+    auto grant = device_grant_;
+    device_grant_.reset();
+    const QString name = QFileInfo(path).fileName();
+    auto on_prompt = [this, name]() {
+        QMetaObject::invokeMethod(this, [this, name]() {
+            loading_screen_->setTitle(tr("Waiting for permission to read %1...").arg(name));
+        }, Qt::QueuedConnection);
+    };
+    load_watcher_.setFuture(QtConcurrent::run([std_path, is_partition, window, grant, on_prompt]() {
+        return open_source(std_path, is_partition, window, grant, on_prompt);
     }));
 }
 
@@ -115,6 +177,7 @@ void MainWindow::onLoadFinished() {
     }
 
     handler_ = result.handler;
+    device_grant_ = result.grant;
     tabs_screen_->setupViews(handler_);
     menu_bar_->setRefreshEnabled(true);
     menu_bar_->setViewActionsEnabled(true);

@@ -75,8 +75,19 @@ bool FileReader::open(const std::string& path) {
         set_open_error(error, win32_message(code));
         return false;
     }
+    return adopt(h, path.rfind("\\\\.\\", 0) == 0);
+}
+
+bool FileReader::adopt(NativeHandle handle, bool raw_device) {
+    close();
+    set_open_error(OpenError::None, "");
+    if (!handle || handle == INVALID_HANDLE_VALUE) {
+        set_open_error(OpenError::Other, "invalid handle");
+        return false;
+    }
+    HANDLE h = static_cast<HANDLE>(handle);
     handle_ = h;
-    raw_device_ = path.rfind("\\\\.\\", 0) == 0;
+    raw_device_ = raw_device;
 
     LARGE_INTEGER sz;
     if (GetFileSizeEx(h, &sz)) {
@@ -116,16 +127,21 @@ int64_t FileReader::do_read_at(uint64_t offset, uint8_t* buffer, size_t count) {
         target = bounce.data();
     }
 
-    LARGE_INTEGER pos;
-    pos.QuadPart = static_cast<LONGLONG>(start);
-    if (!SetFilePointerEx(h, pos, nullptr, FILE_BEGIN)) return -1;
-
+    // Positional reads (offset in OVERLAPPED, still synchronous): they don't move
+    // the shared file pointer, so duplicated handles can be read independently.
     uint64_t total = 0;
     const uint64_t wanted = end - start;
     while (total < wanted) {
+        const uint64_t position = start + total;
+        OVERLAPPED at = {};
+        at.Offset = static_cast<DWORD>(position & 0xFFFFFFFFu);
+        at.OffsetHigh = static_cast<DWORD>(position >> 32);
         DWORD chunk = static_cast<DWORD>(std::min<uint64_t>(wanted - total, 1u << 30));
         DWORD got = 0;
-        if (!ReadFile(h, target + total, chunk, &got, nullptr)) return total ? static_cast<int64_t>(total) : -1;
+        if (!ReadFile(h, target + total, chunk, &got, &at)) {
+            if (GetLastError() == ERROR_HANDLE_EOF) break;
+            return total ? static_cast<int64_t>(total) : -1;
+        }
         if (got == 0) break;
         total += got;
     }
@@ -155,6 +171,19 @@ bool FileReader::open(const std::string& path) {
         set_open_error(error, std::strerror(code));
         return false;
     }
+    const int fd = fd_;
+    fd_ = -1;
+    return adopt(fd);
+}
+
+bool FileReader::adopt(NativeHandle handle, bool /*raw_device*/) {
+    close();
+    set_open_error(OpenError::None, "");
+    if (handle < 0) {
+        set_open_error(OpenError::Other, "invalid file descriptor");
+        return false;
+    }
+    fd_ = handle;
 
     // lseek(SEEK_END) works for both regular files and block devices
     off_t end = ::lseek(fd_, 0, SEEK_END);

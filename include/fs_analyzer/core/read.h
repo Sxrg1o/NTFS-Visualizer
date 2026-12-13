@@ -6,6 +6,13 @@
 #include <mutex>
 #include <string>
 
+// An open file or device of the operating system: HANDLE on Windows, fd elsewhere
+#ifdef _WIN32
+using NativeHandle = void*;
+#else
+using NativeHandle = int;
+#endif
+
 // Why Reader::open() failed
 enum class OpenError {
     None,
@@ -70,6 +77,11 @@ public:
     bool open(const std::string& path) override;
     void close() override;
     uint64_t size() const override { return size_; }
+
+    // Takes ownership of a file or device that is already open for reading, e.g.
+    // a partition opened with the system's authorization by another process.
+    // `raw_device` (Windows only) selects sector-aligned reads, as for \\.\X: paths.
+    bool adopt(NativeHandle handle, bool raw_device = false);
 
 protected:
     int64_t do_read_at(uint64_t offset, uint8_t* buffer, size_t count) override;

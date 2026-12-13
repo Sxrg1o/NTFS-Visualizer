@@ -185,6 +185,22 @@ std::unique_ptr<NtfsHandler> NtfsHandler::open(const std::string& path, bool is_
         set_error(open_error);
         return nullptr;
     }
+    return from_context(std::move(context), path, is_partition, error);
+}
+
+std::unique_ptr<NtfsHandler> NtfsHandler::open(std::unique_ptr<Reader> reader, const std::string& path,
+                                               bool is_partition, std::string* error) {
+    return from_context(create_context(std::move(reader)), path, is_partition, error);
+}
+
+std::unique_ptr<NtfsHandler> NtfsHandler::from_context(std::unique_ptr<FileSystemContext> context,
+                                                       const std::string& path, bool is_partition,
+                                                       std::string* error) {
+    auto set_error = [&](const std::string& message) { if (error) *error = message; };
+    if (!context) {
+        set_error("Could not open '" + path + "'.");
+        return nullptr;
+    }
     if (identify_filesystem(*context) != FSType::FS_NTFS) {
         set_error("'" + path + "' is not an NTFS file system: its boot sector does not have the "
                   "\"NTFS    \" signature. NTFS Visualizer opens a partition or a partition image, "

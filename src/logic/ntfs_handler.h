@@ -19,6 +19,9 @@ public:
     // Opens and validates an image (or a raw partition when `is_partition`).
     // Returns nullptr and fills `error` on failure.
     static std::unique_ptr<NtfsHandler> open(const std::string& path, bool is_partition, std::string* error);
+    // Same, from a reader that is already open (`path` is only used in messages)
+    static std::unique_ptr<NtfsHandler> open(std::unique_ptr<Reader> reader, const std::string& path,
+                                             bool is_partition, std::string* error);
 
     const std::string& path() const { return path_; }
     bool is_partition() const { return is_partition_; }
@@ -41,6 +44,8 @@ public:
 
 private:
     NtfsHandler() = default;
+    static std::unique_ptr<NtfsHandler> from_context(std::unique_ptr<FileSystemContext> context,
+                                                     const std::string& path, bool is_partition, std::string* error);
     MFTEntrySummary build_summary(MFTEntry& entry);
     std::vector<AttributeField> parse_fields(uint32_t type, const std::vector<uint8_t>& data);
 

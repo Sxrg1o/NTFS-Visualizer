@@ -46,15 +46,24 @@ std::string open_error_message(const std::string& path, bool device, OpenError e
 
 } // namespace
 
+std::string describe_open_error(const std::string& path, bool is_partition, const Reader& reader) {
+    return open_error_message(path, is_partition || is_device_path(path), reader.open_error(), reader.open_error_text());
+}
+
+std::unique_ptr<FileSystemContext> create_context(std::unique_ptr<Reader> reader) {
+    if (!reader) return nullptr;
+    auto context = std::make_unique<FileSystemContext>();
+    context->reader = std::move(reader);
+    context->type = FSType::FS_UNKNOWN;
+    return context;
+}
+
 std::unique_ptr<FileSystemContext> create_context(const std::string& file_path, bool is_partition,
                                                   std::string* error) {
     auto context = std::make_unique<FileSystemContext>();
     context->reader = ReaderFactory::createReader(is_partition);
     if (!context->reader->open(file_path)) {
-        if (error) {
-            *error = open_error_message(file_path, is_partition || is_device_path(file_path),
-                                        context->reader->open_error(), context->reader->open_error_text());
-        }
+        if (error) *error = describe_open_error(file_path, is_partition, *context->reader);
         return nullptr;
     }
 

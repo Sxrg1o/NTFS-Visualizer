@@ -2,9 +2,15 @@
 #include <QStyleFactory>
 
 #include "main_window.h"
+#include "platform/device_access.h"
 #include "theme/theme.h"
 
 int main(int argc, char* argv[]) {
+    // Windows: this may be the short-lived elevated copy that opens a partition
+    // for the real application (see platform/device_access.h). No Qt needed.
+    int helper_exit_code = 0;
+    if (platform::run_elevated_helper(&helper_exit_code)) return helper_exit_code;
+
     QApplication app(argc, argv);
     QApplication::setApplicationName("NTFS Visualizer");
     QApplication::setApplicationVersion(QStringLiteral(NTFS_VISUALIZER_VERSION));

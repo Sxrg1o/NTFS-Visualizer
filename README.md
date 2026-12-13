@@ -106,7 +106,7 @@ Both include `ntfs_inspect`, the command line inspector.
     ```
     Open a valid NTFS disk image file (e.g., `.img`, `.dd`) with *File > Open* or by dragging it onto the window. An image can also be passed directly: `make run IMAGE=disk.img`.
 
-    Raw partitions can be opened with *File > Open > Partition / Device...* (e.g. `/dev/sdb1` or `\\.\D:`); this usually requires administrator rights and is always read-only.
+    Raw partitions can be opened with *File > Open > Partition / Device...* (e.g. `/dev/sdb1` or `\\.\D:`), always read-only. Reading a partition needs administrator rights, but the application itself never runs elevated: when access is denied, it asks the system to authorize just the opening of that device (the desktop's password dialog through UDisks2 and polkit on Linux, a UAC prompt on Windows). File > Refresh reuses that authorization.
 
 #### All-in-One Command
 

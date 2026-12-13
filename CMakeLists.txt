@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.19)
-project(NTFSVisualizer VERSION 2.0.1 LANGUAGES CXX)
+project(NTFSVisualizer VERSION 2.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -59,9 +59,21 @@ if(NTFS_BUILD_GUI)
     find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets Concurrent)
     qt_standard_project_setup()
 
+    # Asking the system for access to a partition (see gui/platform/device_access.h)
+    set(NTFS_PLATFORM_SOURCES gui/platform/device_access.cpp gui/platform/device_access.h)
+    if(WIN32)
+        list(APPEND NTFS_PLATFORM_SOURCES gui/platform/device_access_windows.cpp)
+    elseif(UNIX AND NOT APPLE)
+        find_package(Qt6 REQUIRED COMPONENTS DBus)
+        list(APPEND NTFS_PLATFORM_SOURCES gui/platform/device_access_udisks.cpp)
+    else()
+        list(APPEND NTFS_PLATFORM_SOURCES gui/platform/device_access_none.cpp)
+    endif()
+
     qt_add_executable(ntfs_visualizer WIN32
         gui/main.cpp
         gui/main_window.cpp gui/main_window.h
+        ${NTFS_PLATFORM_SOURCES}
         gui/utils/format.cpp gui/utils/format.h
         gui/theme/theme.cpp gui/theme/theme.h
         gui/widgets/menubar.cpp gui/widgets/menubar.h
@@ -102,6 +114,11 @@ if(NTFS_BUILD_GUI)
     )
     target_include_directories(ntfs_visualizer PRIVATE gui)
     target_link_libraries(ntfs_visualizer PRIVATE fs_analyzer Qt6::Widgets Qt6::Concurrent)
+    if(WIN32)
+        target_link_libraries(ntfs_visualizer PRIVATE shell32 ole32)
+    elseif(UNIX AND NOT APPLE)
+        target_link_libraries(ntfs_visualizer PRIVATE Qt6::DBus)
+    endif()
 
     # Binary + desktop entry + icon, so app launchers (rofi, GNOME, KDE...) list it
     install(TARGETS ntfs_visualizer RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

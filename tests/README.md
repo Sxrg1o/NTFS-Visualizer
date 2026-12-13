@@ -99,5 +99,8 @@ Find an entry number with `build/ntfs_inspect IMAGE list 0 100000 | grep NAME`, 
 
 ## To test
 
-* Images made by Windows itself: try one (e.g. a VHD formatted in Disk Management, partition extracted with `mmls` + `dd`). The app expects a partition image (the boot sector at offset 0), not a whole disk with a partition table.
-* Opening a raw partition on Windows (`\\.\D:`): implemented, never run.
+Opening a partition without administrator rights (2.1.0):
+
+* **Linux** (`/dev/sdX1` of a USB drive, app started normally): the desktop's password dialog appears, and after typing it the partition opens. Cancelling the dialog shows "Access to the partition was not granted" with the alternatives. *File > Refresh* doesn't ask again.
+* **Windows** (`\\.\E:`, app started normally, not as administrator): the UAC prompt appears and the volume opens; "No" in the prompt shows the same message as above. *File > Refresh* doesn't ask again.
+* Both: a partition the user can already read (Linux after `setfacl`, Windows started as administrator) opens without any prompt.
