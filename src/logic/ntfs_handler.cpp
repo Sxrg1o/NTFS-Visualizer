@@ -179,13 +179,16 @@ AttributeSummary make_attribute_summary(FileSystemContext& context, const Locate
 std::unique_ptr<NtfsHandler> NtfsHandler::open(const std::string& path, bool is_partition, std::string* error) {
     auto set_error = [&](const std::string& message) { if (error) *error = message; };
 
-    auto context = create_context(path, is_partition);
+    std::string open_error;
+    auto context = create_context(path, is_partition, &open_error);
     if (!context) {
-        set_error("Could not open '" + path + "'. The file may not exist or you may lack permissions.");
+        set_error(open_error);
         return nullptr;
     }
     if (identify_filesystem(*context) != FSType::FS_NTFS) {
-        set_error("The image does not look like an NTFS file system (OEM ID \"NTFS    \" not found).");
+        set_error("'" + path + "' is not an NTFS file system: its boot sector does not have the "
+                  "\"NTFS    \" signature. NTFS Visualizer opens a partition or a partition image, "
+                  "not a whole disk with a partition table (for example /dev/sdb1, not /dev/sdb).");
         return nullptr;
     }
     std::string init_error;

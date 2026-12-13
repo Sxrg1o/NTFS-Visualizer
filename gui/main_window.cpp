@@ -103,8 +103,11 @@ void MainWindow::refreshImage() {
 void MainWindow::onLoadFinished() {
     LoadResult result = load_watcher_.result();
     if (!result.handler) {
-        QMessageBox::critical(this, tr("Loading Error"),
-                              tr("Could not load or verify the image.\nError: %1").arg(result.error));
+        // Plain, selectable text: the message may include commands to copy
+        QMessageBox box(QMessageBox::Critical, tr("Could not open"), result.error, QMessageBox::Ok, this);
+        box.setTextFormat(Qt::PlainText);
+        box.setTextInteractionFlags(Qt::TextSelectableByMouse);
+        box.exec();
         current_path_.clear();
         setWindowTitle(tr("NTFS Visualizer"));
         stack_->setCurrentWidget(welcome_screen_);

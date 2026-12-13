@@ -6,6 +6,15 @@
 #include <mutex>
 #include <string>
 
+// Why Reader::open() failed
+enum class OpenError {
+    None,
+    NotFound,           // The file or device does not exist
+    PermissionDenied,   // Typical for raw partitions without administrator rights
+    Busy,               // Locked by another program (Windows sharing violation)
+    Other,
+};
+
 /*
  * Random-access, read-only byte source (disk image file or raw partition).
  *
@@ -15,7 +24,8 @@
 class Reader {
 public:
     virtual ~Reader() = default;
-    // Opens the resource and returns true if it succeeded
+    // Opens the resource and returns true if it succeeded. On failure,
+    // open_error() and open_error_text() (the system's message) say why.
     virtual bool open(const std::string& path) = 0;
     // Closes the resource
     virtual void close() = 0;
@@ -34,11 +44,21 @@ public:
         return read_at(offset, buffer, count) == static_cast<int64_t>(count);
     }
 
+    OpenError open_error() const { return open_error_; }
+    const std::string& open_error_text() const { return open_error_text_; }
+
 protected:
     virtual int64_t do_read_at(uint64_t offset, uint8_t* buffer, size_t count) = 0;
 
+    void set_open_error(OpenError error, std::string text) {
+        open_error_ = error;
+        open_error_text_ = std::move(text);
+    }
+
 private:
     std::mutex mutex_;
+    OpenError open_error_ = OpenError::None;
+    std::string open_error_text_;
 };
 
 // Reader for regular files and, on POSIX systems, block devices (/dev/sdXN).

@@ -7,6 +7,8 @@
     #include <windows.h>
     #include <winioctl.h>
 #else
+    #include <cerrno>
+    #include <cstring>
     #include <fcntl.h>
     #include <sys/stat.h>
     #include <unistd.h>
@@ -18,11 +20,61 @@ FileReader::~FileReader() {
 
 #ifdef _WIN32
 
+namespace {
+
+// The system's description of a Win32 error code
+std::string win32_message(DWORD code) {
+    char* buffer = nullptr;
+    const DWORD length = FormatMessageA(
+        FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+        nullptr, code, 0, reinterpret_cast<char*>(&buffer), 0, nullptr);
+    std::string text = length ? std::string(buffer, length) : "error " + std::to_string(code);
+    if (buffer) LocalFree(buffer);
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == '.')) text.pop_back();
+    return text;
+}
+
+// Paths come as UTF-8 (from Qt). If the bytes aren't valid UTF-8 (a command line
+// argument in the ANSI code page), they are passed to the ANSI API unchanged.
+HANDLE open_for_reading(const std::string& path) {
+    const DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE;
+    const int wide_length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.c_str(), -1, nullptr, 0);
+    if (wide_length > 0) {
+        std::wstring wide(static_cast<size_t>(wide_length), L'\0');
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.c_str(), -1, wide.data(), wide_length);
+        return CreateFileW(wide.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    }
+    return CreateFileA(path.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
+} // namespace
+
 bool FileReader::open(const std::string& path) {
     close();
-    HANDLE h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                           nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
+    set_open_error(OpenError::None, "");
+    HANDLE h = open_for_reading(path);
+    if (h == INVALID_HANDLE_VALUE) {
+        const DWORD code = GetLastError();
+        OpenError error = OpenError::Other;
+        switch (code) {
+        case ERROR_FILE_NOT_FOUND:
+        case ERROR_PATH_NOT_FOUND:
+        case ERROR_INVALID_DRIVE:
+            error = OpenError::NotFound;
+            break;
+        case ERROR_ACCESS_DENIED:
+            error = OpenError::PermissionDenied;
+            break;
+        case ERROR_SHARING_VIOLATION:
+        case ERROR_LOCK_VIOLATION:
+            error = OpenError::Busy;
+            break;
+        default:
+            break;
+        }
+        set_open_error(error, win32_message(code));
+        return false;
+    }
     handle_ = h;
     raw_device_ = path.rfind("\\\\.\\", 0) == 0;
 
@@ -92,8 +144,17 @@ int64_t FileReader::do_read_at(uint64_t offset, uint8_t* buffer, size_t count) {
 
 bool FileReader::open(const std::string& path) {
     close();
+    set_open_error(OpenError::None, "");
     fd_ = ::open(path.c_str(), O_RDONLY);
-    if (fd_ < 0) return false;
+    if (fd_ < 0) {
+        const int code = errno;
+        OpenError error = OpenError::Other;
+        if (code == ENOENT || code == ENXIO || code == ENODEV) error = OpenError::NotFound;
+        else if (code == EACCES || code == EPERM) error = OpenError::PermissionDenied;
+        else if (code == EBUSY) error = OpenError::Busy;
+        set_open_error(error, std::strerror(code));
+        return false;
+    }
 
     // lseek(SEEK_END) works for both regular files and block devices
     off_t end = ::lseek(fd_, 0, SEEK_END);

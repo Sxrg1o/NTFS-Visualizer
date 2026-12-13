@@ -24,9 +24,10 @@
 namespace {
 
 std::unique_ptr<FileSystemContext> open_image(const std::string& path) {
-    auto context = create_context(path, false);
+    std::string open_error;
+    auto context = create_context(path, false, &open_error);
     if (!context) {
-        std::cerr << "Error: couldn't open '" << path << "'" << std::endl;
+        std::cerr << "Error: " << open_error << std::endl;
         return nullptr;
     }
     if (identify_filesystem(*context) != FSType::FS_NTFS) {

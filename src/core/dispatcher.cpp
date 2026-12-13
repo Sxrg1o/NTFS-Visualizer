@@ -3,10 +3,58 @@
 #include "fs_analyzer/core/read.h"
 #include "fs_analyzer/ntfs/ntfs_structures.h"
 
-std::unique_ptr<FileSystemContext> create_context(const std::string& file_path, bool is_partition) {
+bool is_device_path(const std::string& path) {
+    return path.rfind("/dev/", 0) == 0 || path.rfind("\\\\.\\", 0) == 0;
+}
+
+namespace {
+
+std::string open_error_message(const std::string& path, bool device, OpenError error, const std::string& text) {
+    const std::string quoted = "'" + path + "'";
+    switch (error) {
+    case OpenError::NotFound:
+        if (!device) return "The file " + quoted + " does not exist.";
+#ifdef _WIN32
+        return quoted + " does not exist. Use the drive letter the partition has in File Explorer, "
+               "for example \\\\.\\E:";
+#else
+        return quoted + " does not exist. List the disks and their partitions with:\n\n"
+               "    lsblk -f\n\n"
+               "and open a partition (for example /dev/sdb1), not the whole disk (/dev/sdb).";
+#endif
+    case OpenError::PermissionDenied:
+        if (!device) return "You don't have permission to read " + quoted + ".";
+#ifdef _WIN32
+        return "Access denied to " + quoted + ". Windows only lets administrators read a partition "
+               "directly. Close NTFS Visualizer and start it again with right click > "
+               "Run as administrator (the partition is still opened read-only).";
+#else
+        return "Permission denied for " + quoted + ". Reading a partition directly bypasses the "
+               "permissions of its files, so the system only allows it to administrators. "
+               "Instead of running the whole application as root, you can:\n\n"
+               "- Give your user read access to this device only (until it is unplugged):\n"
+               "    sudo setfacl -m u:$USER:r " + path + "\n\n"
+               "- Or copy the partition into an image file and open the image:\n"
+               "    sudo dd if=" + path + " of=partition.img bs=4M";
+#endif
+    case OpenError::Busy:
+        return quoted + " is in use by another program that does not let others read it.";
+    default:
+        return "Could not open " + quoted + (text.empty() ? "." : ": " + text);
+    }
+}
+
+} // namespace
+
+std::unique_ptr<FileSystemContext> create_context(const std::string& file_path, bool is_partition,
+                                                  std::string* error) {
     auto context = std::make_unique<FileSystemContext>();
     context->reader = ReaderFactory::createReader(is_partition);
     if (!context->reader->open(file_path)) {
+        if (error) {
+            *error = open_error_message(file_path, is_partition || is_device_path(file_path),
+                                        context->reader->open_error(), context->reader->open_error_text());
+        }
         return nullptr;
     }
 
