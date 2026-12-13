@@ -73,12 +73,6 @@ The `switch` statements over `FSType` have no `default`, so the compiler warns a
 
 ---
 
-### TODO List
-
-* [ ] **Large Volume Stress Testing**: Conduct comprehensive performance and stability testing using large disk images (1TB+) to identify and resolve potential bottlenecks or memory management issues.
-
----
-
 ### Download
 
 Prebuilt binaries are attached to each [release](https://github.com/Sxrg1o/NTFS-Visualizer/releases):
