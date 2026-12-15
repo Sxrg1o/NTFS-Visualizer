@@ -7,19 +7,21 @@
 #include <string>
 
 #include "fs_analyzer/core/dispatcher.h"
-#include "fs_analyzer/ntfs/attrProc.h"
-#include "fs_analyzer/ntfs/bootProc.h"
-#include "fs_analyzer/ntfs/clusterProc.h"
-#include "fs_analyzer/ntfs/entryProc.h"
-#include "fs_analyzer/ntfs/idxProc.h"
-#include "fs_analyzer/utils/HexPrinter.h"
-#include "fs_analyzer/utils/StructReader.h"
+#include "fs_analyzer/ntfs/attr_proc.h"
+#include "fs_analyzer/ntfs/boot_proc.h"
+#include "fs_analyzer/ntfs/cluster_proc.h"
+#include "fs_analyzer/ntfs/entry_proc.h"
+#include "fs_analyzer/ntfs/idx_proc.h"
+#include "fs_analyzer/utils/hex_printer.h"
+#include "fs_analyzer/utils/struct_reader.h"
 #include "logic/ntfs_handler.h"
 
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
 #endif
+
+using namespace ntfs;
 
 namespace {
 
@@ -78,7 +80,7 @@ void cmd_entry(FileSystemContext& ctx, uint64_t number) {
     }
     std::cout << "Entry " << number << " seq=" << entry.header.sequence_value << " flags=" << entry.header.flags
               << " used=" << entry.header.used_size << " alloc=" << entry.header.alloc_size
-              << " fixup_ok=" << entry.fixup_ok << " base=" << MFT_REF_ENTRY(entry.header.base_reference)
+              << " fixup_ok=" << entry.fixup_ok << " base=" << mft_ref_entry(entry.header.base_reference)
               << " next_attr_id=" << entry.header.next_attr_id << " free=" << entry.free_space << "\n";
     std::cout << "Name: " << get_file_name(ctx, entry) << "\n";
     for (const LocatedAttr& located : collect_all_attributes(ctx, entry)) {

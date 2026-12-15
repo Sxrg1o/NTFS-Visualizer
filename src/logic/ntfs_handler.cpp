@@ -7,12 +7,14 @@
 #include <sstream>
 
 #include "fs_analyzer/core/dispatcher.h"
-#include "fs_analyzer/ntfs/attrProc.h"
-#include "fs_analyzer/ntfs/bootProc.h"
-#include "fs_analyzer/ntfs/clusterProc.h"
-#include "fs_analyzer/ntfs/entryProc.h"
-#include "fs_analyzer/ntfs/idxProc.h"
-#include "fs_analyzer/utils/StructReader.h"
+#include "fs_analyzer/ntfs/attr_proc.h"
+#include "fs_analyzer/ntfs/boot_proc.h"
+#include "fs_analyzer/ntfs/cluster_proc.h"
+#include "fs_analyzer/ntfs/entry_proc.h"
+#include "fs_analyzer/ntfs/idx_proc.h"
+#include "fs_analyzer/utils/struct_reader.h"
+
+using namespace ntfs;
 
 namespace logic {
 
@@ -93,7 +95,7 @@ std::string guid_str(const uint8_t* p) {
 }
 
 std::string mft_ref_str(uint64_t reference) {
-    return "Entry " + std::to_string(MFT_REF_ENTRY(reference)) + ", sequence " + std::to_string(MFT_REF_SEQ(reference));
+    return "Entry " + std::to_string(mft_ref_entry(reference)) + ", sequence " + std::to_string(mft_ref_seq(reference));
 }
 
 std::string file_flags_str(uint32_t flags) {
@@ -310,7 +312,7 @@ MFTEntrySummary NtfsHandler::build_summary(MFTEntry& entry) {
     MFTEntrySummary summary;
     summary.entry_number = entry.number;
     summary.is_directory = entry.header.flags & MFT_DIR;
-    summary.base_entry = MFT_REF_ENTRY(entry.header.base_reference);
+    summary.base_entry = mft_ref_entry(entry.header.base_reference);
     summary.is_extension = summary.base_entry != 0;
 
     const std::vector<LocatedAttr> attrs = collect_all_attributes(*context_, entry);
@@ -363,7 +365,7 @@ std::vector<uint8_t> NtfsHandler::raw_attribute_bytes(uint64_t mft_entry, uint32
     } else {
         // A non-resident stream may continue in other entries ($ATTRIBUTE_LIST):
         // always rebuild it from the base entry
-        const uint64_t base_number = MFT_REF_ENTRY(entry.header.base_reference);
+        const uint64_t base_number = mft_ref_entry(entry.header.base_reference);
         MFTEntry base = base_number ? read_mft_entry(*context_, base_number) : entry;
         bool found = false;
         if (base.valid) data = read_full_data_attribute(*context_, base, type, attr->name, &found);
@@ -594,10 +596,10 @@ std::unique_ptr<IndexTreeDisplayNode> NtfsHandler::index_tree(uint64_t entry_num
                 FileNameAttr fn{};
                 const std::string file_name = get_file_name_from_idxentry(e.content);
                 StructReader::from_bytes(fn, e.content);
-                entry_node->display_text = file_name + "  (Ref: " + std::to_string(MFT_REF_ENTRY(ref)) + ")";
+                entry_node->display_text = file_name + "  (Ref: " + std::to_string(mft_ref_entry(ref)) + ")";
                 entry_node->details.push_back({"Name", file_name});
                 entry_node->details.push_back({"File Reference", mft_ref_str(ref)});
-                entry_node->file_reference = static_cast<int64_t>(MFT_REF_ENTRY(ref));
+                entry_node->file_reference = static_cast<int64_t>(mft_ref_entry(ref));
                 entry_node->details.push_back({"Namespace", namespace_str(fn.name_space)});
                 entry_node->details.push_back({"Parent", mft_ref_str(StructReader::u48(fn.parent_reference) |
                                                                       (static_cast<uint64_t>(fn.seq_number) << 48))});

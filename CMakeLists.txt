@@ -31,11 +31,11 @@ endif()
 add_library(fs_analyzer STATIC
     src/core/read.cpp
     src/core/dispatcher.cpp
-    src/fs_modules/ntfs/attrProc.cpp
-    src/fs_modules/ntfs/bootProc.cpp
-    src/fs_modules/ntfs/clusterProc.cpp
-    src/fs_modules/ntfs/entryProc.cpp
-    src/fs_modules/ntfs/idxProc.cpp
+    src/fs_modules/ntfs/attr_proc.cpp
+    src/fs_modules/ntfs/boot_proc.cpp
+    src/fs_modules/ntfs/cluster_proc.cpp
+    src/fs_modules/ntfs/entry_proc.cpp
+    src/fs_modules/ntfs/idx_proc.cpp
     # Application logic: turns parser structures into view models
     src/logic/fs_handler.cpp
     src/logic/ntfs_handler.cpp
@@ -84,21 +84,21 @@ if(NTFS_BUILD_GUI)
         gui/widgets/common/hex_view.cpp gui/widgets/common/hex_view.h
         gui/widgets/common/flag_color_delegate.cpp gui/widgets/common/flag_color_delegate.h
         gui/widgets/common/pagination.cpp gui/widgets/common/pagination.h
-        gui/widgets/bootSector/boot_sector.cpp gui/widgets/bootSector/boot_sector.h
-        gui/widgets/dataSector/cluster_map.cpp gui/widgets/dataSector/cluster_map.h
-        gui/widgets/dataSector/stats_panel.cpp gui/widgets/dataSector/stats_panel.h
-        gui/widgets/dataSector/data_area.cpp gui/widgets/dataSector/data_area.h
-        gui/widgets/mftSector/mft_tab.cpp gui/widgets/mftSector/mft_tab.h
-        gui/widgets/mftSector/mft_entries_panel.cpp gui/widgets/mftSector/mft_entries_panel.h
-        gui/widgets/mftSector/mft_attributes_panel.cpp gui/widgets/mftSector/mft_attributes_panel.h
-        gui/widgets/mftSector/views/attribute_view.cpp gui/widgets/mftSector/views/attribute_view.h
-        gui/widgets/mftSector/views/index/index_tree_model.cpp gui/widgets/mftSector/views/index/index_tree_model.h
-        gui/widgets/mftSector/views/index/index_view.cpp gui/widgets/mftSector/views/index/index_view.h
-        gui/widgets/mftSector/views/index/node_visualizer.cpp gui/widgets/mftSector/views/index/node_visualizer.h
-        gui/widgets/mftSector/views/structured/mft_block_visualizer.cpp gui/widgets/mftSector/views/structured/mft_block_visualizer.h
-        gui/widgets/mftSector/views/structured/mft_detail_inspector.cpp gui/widgets/mftSector/views/structured/mft_detail_inspector.h
-        gui/widgets/mftSector/views/structured/special_structure_widgets.cpp gui/widgets/mftSector/views/structured/special_structure_widgets.h
-        gui/widgets/mftSector/views/structured/structured_view.cpp gui/widgets/mftSector/views/structured/structured_view.h
+        gui/widgets/boot_sector/boot_sector.cpp gui/widgets/boot_sector/boot_sector.h
+        gui/widgets/data_sector/cluster_map.cpp gui/widgets/data_sector/cluster_map.h
+        gui/widgets/data_sector/stats_panel.cpp gui/widgets/data_sector/stats_panel.h
+        gui/widgets/data_sector/data_area.cpp gui/widgets/data_sector/data_area.h
+        gui/widgets/mft_sector/mft_tab.cpp gui/widgets/mft_sector/mft_tab.h
+        gui/widgets/mft_sector/mft_entries_panel.cpp gui/widgets/mft_sector/mft_entries_panel.h
+        gui/widgets/mft_sector/mft_attributes_panel.cpp gui/widgets/mft_sector/mft_attributes_panel.h
+        gui/widgets/mft_sector/views/attribute_view.cpp gui/widgets/mft_sector/views/attribute_view.h
+        gui/widgets/mft_sector/views/index/index_tree_model.cpp gui/widgets/mft_sector/views/index/index_tree_model.h
+        gui/widgets/mft_sector/views/index/index_view.cpp gui/widgets/mft_sector/views/index/index_view.h
+        gui/widgets/mft_sector/views/index/node_visualizer.cpp gui/widgets/mft_sector/views/index/node_visualizer.h
+        gui/widgets/mft_sector/views/structured/mft_block_visualizer.cpp gui/widgets/mft_sector/views/structured/mft_block_visualizer.h
+        gui/widgets/mft_sector/views/structured/mft_detail_inspector.cpp gui/widgets/mft_sector/views/structured/mft_detail_inspector.h
+        gui/widgets/mft_sector/views/structured/special_structure_widgets.cpp gui/widgets/mft_sector/views/structured/special_structure_widgets.h
+        gui/widgets/mft_sector/views/structured/structured_view.cpp gui/widgets/mft_sector/views/structured/structured_view.h
     )
     qt_add_resources(ntfs_visualizer "assets"
         PREFIX "/"

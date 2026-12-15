@@ -1,7 +1,8 @@
 #include "fs_analyzer/core/dispatcher.h"
 
 #include "fs_analyzer/core/read.h"
-#include "fs_analyzer/ntfs/bootProc.h"
+#include "fs_analyzer/fat/boot_proc.h"
+#include "fs_analyzer/ntfs/boot_proc.h"
 
 bool is_device_path(const std::string& path) {
     return path.rfind("/dev/", 0) == 0 || path.rfind("\\\\.\\", 0) == 0;
@@ -60,7 +61,8 @@ struct FileSystemProbe {
 
 // Probed in order: put the most specific signatures first
 const FileSystemProbe kProbes[] = {
-    {FSType::FS_NTFS, "NTFS", is_ntfs_boot_sector, [](FSMetadata& m) { m.emplace<NTFSImage>(); }},
+    {FSType::FS_NTFS, "NTFS", ntfs::is_ntfs_boot_sector, [](FSMetadata& m) { m.emplace<ntfs::NTFSImage>(); }},
+    {FSType::FS_FAT32, "FAT32", fat::is_fat_boot_sector, [](FSMetadata& m) { m.emplace<fat::FATImage>(); }},
 };
 
 } // namespace

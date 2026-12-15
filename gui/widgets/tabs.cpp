@@ -3,9 +3,9 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
-#include "widgets/bootSector/boot_sector.h"
-#include "widgets/dataSector/data_area.h"
-#include "widgets/mftSector/mft_tab.h"
+#include "widgets/boot_sector/boot_sector.h"
+#include "widgets/data_sector/data_area.h"
+#include "widgets/mft_sector/mft_tab.h"
 
 #include "logic/ntfs_handler.h"
 

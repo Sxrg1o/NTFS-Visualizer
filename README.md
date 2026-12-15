@@ -65,11 +65,9 @@ The parser and the GUI only depend on a file system in these places:
 
 1. `include/fs_analyzer/core/context.h`: a value in `FSType` and the type of its metadata in `FSMetadata`.
 2. `src/core/dispatcher.cpp`: an entry in `kProbes` with its name and a function that recognizes its boot sector.
-3. `src/fs_modules/<fs>/`: the parser, as free functions over `FileSystemContext` (like `src/fs_modules/ntfs/`), added to `fs_analyzer` in `CMakeLists.txt`.
+3. `include/fs_analyzer/<fs>/` and `src/fs_modules/<fs>/`: the parser, as free functions over `FileSystemContext` inside `namespace <fs>` (like `namespace ntfs` in `src/fs_modules/ntfs/`), added to `fs_analyzer` in `CMakeLists.txt`. Constants go in the namespace as `constexpr`, not `#define`, so modules can reuse names (`BootSector`, `read_boot_sector`...) without clashing.
 4. `src/logic/<fs>_handler.*`: a class derived from `logic::FsHandler`, which gives the Boot Sector and Data Area tabs, plus the methods of its own views; and its case in `from_context()` (`src/logic/fs_handler.cpp`).
 5. `gui/widgets/tabs.cpp`: its case in `Tabs::addFileSystemTabs()` for its own tabs (the View menu follows the tabs).
-
-The `switch` statements over `FSType` have no `default`, so the compiler warns about each place a new type is missing.
 
 ---
 

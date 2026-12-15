@@ -67,7 +67,7 @@ struct AttributeListEntryDetail {
 };
 
 struct AttributeLayout {
-    MFTAttrHeader header{};
+    ntfs::MFTAttrHeader header{};
     uint32_t offset = 0;            // Offset inside the MFT entry
     std::string name;               // Attribute type name
     std::string custom_name;        // Attribute name ($I30, stream name...)
@@ -79,13 +79,13 @@ struct AttributeLayout {
     uint64_t init_size = 0;
     uint16_t runlist_offset = 0;
     SpecialDataType type = SpecialDataType::NONE;
-    std::vector<DataRun> data_runs;
+    std::vector<ntfs::DataRun> data_runs;
     std::vector<AttributeListEntryDetail> attribute_list;
 };
 
 struct MFTEntryLayout {
     uint64_t entry_number = 0;
-    MFTEntryHeader header{};
+    ntfs::MFTEntryHeader header{};
     uint32_t entry_size = 0;        // Bytes reserved for the record (normally 1024)
     bool fixup_ok = false;
     std::vector<AttributeLayout> attributes;

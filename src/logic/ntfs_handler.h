@@ -45,7 +45,7 @@ public:
 
 private:
     NtfsHandler(const std::string& path, bool is_partition) : FsHandler(FSType::FS_NTFS, path, is_partition) {}
-    MFTEntrySummary build_summary(MFTEntry& entry);
+    MFTEntrySummary build_summary(ntfs::MFTEntry& entry);
     std::vector<AttributeField> parse_fields(uint32_t type, const std::vector<uint8_t>& data);
 
     std::unique_ptr<FileSystemContext> context_;

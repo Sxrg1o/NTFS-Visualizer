@@ -10,15 +10,17 @@
 
 #include "fs_analyzer/core/cluster_status.h"
 
+namespace ntfs {
+
 /* Adapted from
  * Carrier - File System Forensic Analysis Chapter 13: NTFS Data Structures
  * and The Sleuth Kit source code (tsk/fs/tsk_ntfs.h) */
 
-#define NTFS_MAGIC 0x202020205346544E // "NTFS    "
+constexpr uint64_t NTFS_MAGIC = 0x202020205346544E; // "NTFS    "
 
 // Multi-sector transfer protection (fixups) always works on 512-byte blocks,
 // regardless of the physical sector size of the volume.
-#define NTFS_FIXUP_BLOCK 512
+constexpr uint32_t NTFS_FIXUP_BLOCK = 512;
 
 /* Boot Sector: First 16 sectors reserved */
 
@@ -45,7 +47,7 @@ NTFS_STRUCT_BEGIN(BootSector) {
 } NTFS_STRUCT_END(BootSector)
 static_assert(sizeof(BootSector) == 512, "BootSector must be 512 bytes");
 
-#define BS_MAGIC 0xAA55 // Signature
+constexpr uint32_t BS_MAGIC = 0xAA55; // Signature
 
 /* Basic MFT entry (File Record Segment header) */
 
@@ -67,26 +69,27 @@ NTFS_STRUCT_BEGIN(MFTEntryHeader) {
 } NTFS_STRUCT_END(MFTEntryHeader)
 static_assert(sizeof(MFTEntryHeader) == 48, "MFTEntryHeader must be 48 bytes");
 
-#define MFT_MAGIC 0x454c4946        // "FILE"
-#define MFT_MAGIC_BAD 0x44414142    // "BAAD"
-#define MFT_INUSE 0x0001
-#define MFT_DIR 0x0002
+constexpr uint32_t MFT_MAGIC = 0x454c4946; // "FILE"
+constexpr uint32_t MFT_MAGIC_BAD = 0x44414142; // "BAAD"
+constexpr uint32_t MFT_INUSE = 0x0001;
+constexpr uint32_t MFT_DIR = 0x0002;
 
-#define MFT_REF_ENTRY(ref) ((ref) & 0x0000FFFFFFFFFFFFULL)
-#define MFT_REF_SEQ(ref) (static_cast<uint16_t>((ref) >> 48))
+// Parts of an MFT reference: 48-bit entry number + 16-bit sequence number
+constexpr uint64_t mft_ref_entry(uint64_t ref) { return ref & 0x0000FFFFFFFFFFFFULL; }
+constexpr uint16_t mft_ref_seq(uint64_t ref) { return static_cast<uint16_t>(ref >> 48); }
 
-#define MDF_MFT 0x0
-#define MDF_MFTMIRR 0x1
-#define MDF_LOG 0x2
-#define MDF_VOL 0x3
-#define MDF_ATTRDEF 0x4
-#define MDF_ROOT 0x5
-#define MDF_BITMAP 0x6
-#define MDF_BOOT 0x7
-#define MDF_BADCL 0x8
-#define MDF_SECURE 0x9
-#define MDF_UPCASE 0xA
-#define MDF_EXTEND 0xB
+constexpr uint32_t MDF_MFT = 0x0;
+constexpr uint32_t MDF_MFTMIRR = 0x1;
+constexpr uint32_t MDF_LOG = 0x2;
+constexpr uint32_t MDF_VOL = 0x3;
+constexpr uint32_t MDF_ATTRDEF = 0x4;
+constexpr uint32_t MDF_ROOT = 0x5;
+constexpr uint32_t MDF_BITMAP = 0x6;
+constexpr uint32_t MDF_BOOT = 0x7;
+constexpr uint32_t MDF_BADCL = 0x8;
+constexpr uint32_t MDF_SECURE = 0x9;
+constexpr uint32_t MDF_UPCASE = 0xA;
+constexpr uint32_t MDF_EXTEND = 0xB;
 
 /* Attribute data structure */
 
@@ -124,33 +127,33 @@ NTFS_STRUCT_BEGIN(MFTAttrHeader) {
 static_assert(sizeof(MFTAttrHeader) == 16, "MFTAttrHeader must be 16 bytes");
 
 // Flags
-#define ATTR_RESIDENT 0x00
-#define ATTR_NONRESIDENT 0x01
+constexpr uint32_t ATTR_RESIDENT = 0x00;
+constexpr uint32_t ATTR_NONRESIDENT = 0x01;
 
-#define ATTR_COMPRESSED 0x0001
-#define ATTR_ENCRYPTED 0x4000
-#define ATTR_SPARSE 0x8000
+constexpr uint32_t ATTR_COMPRESSED = 0x0001;
+constexpr uint32_t ATTR_ENCRYPTED = 0x4000;
+constexpr uint32_t ATTR_SPARSE = 0x8000;
 
-#define END_OF_ENTRY 0xFFFFFFFF
+constexpr uint32_t END_OF_ENTRY = 0xFFFFFFFF;
 
 // Basic MFT Attributes
 
-#define ATTR_STDINF               0x10
-#define ATTR_ATTR_LIST            0x20
-#define ATTR_FILENAME             0x30
-#define ATTR_OBJECTID             0x40
-#define ATTR_SECURITY_DESC        0x50
-#define ATTR_VOLUME_NAME          0x60
-#define ATTR_VOLUME_INFO          0x70
-#define ATTR_DATA                 0x80
-#define ATTR_INDEX_ROOT           0x90
-#define ATTR_INDEX_ALLOCATION     0xA0
-#define ATTR_BITMAP               0xB0
-#define ATTR_REPARSE_POINT        0xC0
-#define ATTR_EA_INFORMATION       0xD0  // Extended attributes information
-#define ATTR_EA                   0xE0  // Extended attributes
-#define ATTR_PROPERTY_SET         0xF0
-#define ATTR_LOGGED_UTILITY_STREAM 0x100
+constexpr uint32_t ATTR_STDINF = 0x10;
+constexpr uint32_t ATTR_ATTR_LIST = 0x20;
+constexpr uint32_t ATTR_FILENAME = 0x30;
+constexpr uint32_t ATTR_OBJECTID = 0x40;
+constexpr uint32_t ATTR_SECURITY_DESC = 0x50;
+constexpr uint32_t ATTR_VOLUME_NAME = 0x60;
+constexpr uint32_t ATTR_VOLUME_INFO = 0x70;
+constexpr uint32_t ATTR_DATA = 0x80;
+constexpr uint32_t ATTR_INDEX_ROOT = 0x90;
+constexpr uint32_t ATTR_INDEX_ALLOCATION = 0xA0;
+constexpr uint32_t ATTR_BITMAP = 0xB0;
+constexpr uint32_t ATTR_REPARSE_POINT = 0xC0;
+constexpr uint32_t ATTR_EA_INFORMATION = 0xD0; // Extended attributes information
+constexpr uint32_t ATTR_EA = 0xE0; // Extended attributes
+constexpr uint32_t ATTR_PROPERTY_SET = 0xF0;
+constexpr uint32_t ATTR_LOGGED_UTILITY_STREAM = 0x100;
 
 /* Index data structures */
 
@@ -165,7 +168,7 @@ NTFS_STRUCT_BEGIN(IdxNodeHead) {
 static_assert(sizeof(IdxNodeHead) == 16, "IdxNodeHead must be 16 bytes");
 
 // Flags
-#define IDX_NODE_CHILD 0x00000001
+constexpr uint32_t IDX_NODE_CHILD = 0x00000001;
 
 // $INDEX_ROOT attribute header
 NTFS_STRUCT_BEGIN(IdxRootHead) {
@@ -187,7 +190,7 @@ NTFS_STRUCT_BEGIN(IdxRecordHead) {
 } NTFS_STRUCT_END(IdxRecordHead)
 static_assert(sizeof(IdxRecordHead) == 24, "IdxRecordHead must be 24 bytes");
 
-#define NTFS_IDXREC_MAGIC 0x58444e49 // "INDX"
+constexpr uint32_t NTFS_IDXREC_MAGIC = 0x58444e49; // "INDX"
 
 // Generic index entry header.
 // For directory ($I30) entries the first 8 bytes are an MFT reference.
@@ -202,8 +205,8 @@ NTFS_STRUCT_BEGIN(IdxEntryHead) {
 } NTFS_STRUCT_END(IdxEntryHead)
 static_assert(sizeof(IdxEntryHead) == 16, "IdxEntryHead must be 16 bytes");
 
-#define IDX_SUBNODE 0x00000001
-#define IDX_LAST 0x00000002
+constexpr uint32_t IDX_SUBNODE = 0x00000001;
+constexpr uint32_t IDX_LAST = 0x00000002;
 
 /* Attributes */
 
@@ -224,10 +227,10 @@ NTFS_STRUCT_BEGIN(FileNameAttr) {
 } NTFS_STRUCT_END(FileNameAttr)
 static_assert(sizeof(FileNameAttr) == 66, "FileNameAttr must be 66 bytes");
 
-#define NAMESPACE_POSIX 0x00
-#define NAMESPACE_WIN32 0x01
-#define NAMESPACE_DOS 0x02
-#define NAMESPACE_WIN_DOS 0x03
+constexpr uint32_t NAMESPACE_POSIX = 0x00;
+constexpr uint32_t NAMESPACE_WIN32 = 0x01;
+constexpr uint32_t NAMESPACE_DOS = 0x02;
+constexpr uint32_t NAMESPACE_WIN_DOS = 0x03;
 
 // $STANDARD_INFORMATION (only the first 48 bytes exist on NTFS 1.x volumes)
 NTFS_STRUCT_BEGIN(StandardInfoAttr) {
@@ -247,19 +250,19 @@ NTFS_STRUCT_BEGIN(StandardInfoAttr) {
 static_assert(sizeof(StandardInfoAttr) == 72, "StandardInfoAttr must be 72 bytes");
 
 // Flags
-#define STDINF_READONLY 0x00000001
-#define STDINF_HIDDEN 0x00000002
-#define STDINF_SYSTEM 0x00000004
-#define STDINF_ARCHIVE 0x00000020
-#define STDINF_DEVICE 0x00000040
-#define STDINF_NORMAL 0x00000080
-#define STDINF_TEMPORARY 0x00000100
-#define STDINF_SPARSE_FILE 0x00000200
-#define STDINF_REPARSE_POINT 0x00000400
-#define STDINF_COMPRESSED 0x00000800
-#define STDINF_OFFLINE 0x00001000
-#define STDINF_NOT_CONTENT_INDEXED 0x00002000
-#define STDINF_ENCRYPTED 0x00004000
+constexpr uint32_t STDINF_READONLY = 0x00000001;
+constexpr uint32_t STDINF_HIDDEN = 0x00000002;
+constexpr uint32_t STDINF_SYSTEM = 0x00000004;
+constexpr uint32_t STDINF_ARCHIVE = 0x00000020;
+constexpr uint32_t STDINF_DEVICE = 0x00000040;
+constexpr uint32_t STDINF_NORMAL = 0x00000080;
+constexpr uint32_t STDINF_TEMPORARY = 0x00000100;
+constexpr uint32_t STDINF_SPARSE_FILE = 0x00000200;
+constexpr uint32_t STDINF_REPARSE_POINT = 0x00000400;
+constexpr uint32_t STDINF_COMPRESSED = 0x00000800;
+constexpr uint32_t STDINF_OFFLINE = 0x00001000;
+constexpr uint32_t STDINF_NOT_CONTENT_INDEXED = 0x00002000;
+constexpr uint32_t STDINF_ENCRYPTED = 0x00004000;
 
 // $VOLUME_NAME just has name (UTF-16 Unicode)
 
@@ -273,13 +276,13 @@ NTFS_STRUCT_BEGIN(VolumeInfoAttr) {
 static_assert(sizeof(VolumeInfoAttr) == 12, "VolumeInfoAttr must be 12 bytes");
 
 // Flags
-#define VOL_DIRTY 0x0001
-#define VOL_RESIZE_LOG 0x0002
-#define VOL_UPGRADE_MOUNT 0x0004
-#define VOL_MOUNT_NT 0x0008
-#define VOL_DELETE_USN 0x0010
-#define VOL_REPAIR 0x0020
-#define VOL_MOD_CHKDSK 0x8000
+constexpr uint32_t VOL_DIRTY = 0x0001;
+constexpr uint32_t VOL_RESIZE_LOG = 0x0002;
+constexpr uint32_t VOL_UPGRADE_MOUNT = 0x0004;
+constexpr uint32_t VOL_MOUNT_NT = 0x0008;
+constexpr uint32_t VOL_DELETE_USN = 0x0010;
+constexpr uint32_t VOL_REPAIR = 0x0020;
+constexpr uint32_t VOL_MOD_CHKDSK = 0x8000;
 
 // $ATTRIBUTE_LIST entry
 NTFS_STRUCT_BEGIN(AttrListAttr) {
@@ -330,9 +333,9 @@ NTFS_STRUCT_BEGIN(AttrDefAttr) {
 static_assert(sizeof(AttrDefAttr) == 160, "AttrDefAttr must be 160 bytes");
 
 // Flags
-#define ATTRDEF_INDEX 0x00000002
-#define ATTRDEF_RESIDENT 0x00000040
-#define ATTRDEF_NONRESIDENT 0x00000080
+constexpr uint32_t ATTRDEF_INDEX = 0x00000002;
+constexpr uint32_t ATTRDEF_RESIDENT = 0x00000040;
+constexpr uint32_t ATTRDEF_NONRESIDENT = 0x00000080;
 
 // $Secure: $SDS stream entry header
 NTFS_STRUCT_BEGIN(SDSEntryHead) {
@@ -449,3 +452,5 @@ struct NTFSImage {
 };
 
 /* End of file */
+
+} // namespace ntfs
