@@ -7,6 +7,7 @@
 #include "fs_analyzer/ntfs/attr_proc.h"
 #include "fs_analyzer/ntfs/boot_proc.h"
 #include "fs_analyzer/ntfs/entry_proc.h"
+#include "fs_analyzer/utils/encoding.h"
 #include "fs_analyzer/utils/struct_reader.h"
 
 namespace ntfs {
@@ -168,7 +169,7 @@ std::string get_file_name_from_idxentry(const std::vector<uint8_t>& content) {
     if (content.size() < sizeof(FileNameAttr) + name_length_bytes) {
         return "[Error: name longer than the key]";
     }
-    return utf16le_to_utf8(content.data() + sizeof(FileNameAttr), name_length_bytes);
+    return utils::utf16le_to_utf8(content.data() + sizeof(FileNameAttr), name_length_bytes);
 }
 
 } // namespace ntfs

@@ -7,6 +7,7 @@
 #include <sstream>
 
 #include "fs_analyzer/ntfs/entry_proc.h"
+#include "fs_analyzer/utils/encoding.h"
 #include "fs_analyzer/utils/struct_reader.h"
 
 namespace ntfs {
@@ -30,24 +31,6 @@ const std::vector<std::pair<uint32_t, const char*>> kDosPermFlags = {
     {STDINF_ENCRYPTED, "Encrypted"},
 };
 
-void append_utf8(std::string& out, uint32_t cp) {
-    if (cp < 0x80) {
-        out.push_back(static_cast<char>(cp));
-    } else if (cp < 0x800) {
-        out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    } else if (cp < 0x10000) {
-        out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    } else {
-        out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    }
-}
-
 // Priority of a $FILE_NAME namespace when choosing the name to display
 int namespace_rank(uint8_t name_space) {
     switch (name_space) {
@@ -60,28 +43,6 @@ int namespace_rank(uint8_t name_space) {
 }
 
 } // namespace
-
-/*****  Encoding  *****/
-
-std::string utf16le_to_utf8(const uint8_t* data, size_t size_bytes) {
-    std::string out;
-    out.reserve(size_bytes / 2);
-    for (size_t i = 0; i + 1 < size_bytes; i += 2) {
-        uint32_t unit = StructReader::u16(data + i);
-        if (unit == 0) break;
-        if (unit >= 0xD800 && unit <= 0xDBFF && i + 3 < size_bytes) {
-            uint32_t low = StructReader::u16(data + i + 2);
-            if (low >= 0xDC00 && low <= 0xDFFF) {
-                append_utf8(out, 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00));
-                i += 2;
-                continue;
-            }
-        }
-        if (unit >= 0xD800 && unit <= 0xDFFF) unit = 0xFFFD; // Unpaired surrogate
-        append_utf8(out, unit);
-    }
-    return out;
-}
 
 /*****  Data runs  *****/
 
@@ -245,7 +206,7 @@ std::vector<AttrListItem> get_attribute_list_attr(const std::vector<uint8_t>& ra
             const size_t name_start = offset + item.raw.name_off;
             const size_t name_bytes = static_cast<size_t>(item.raw.name_length) * 2;
             if (name_start + name_bytes <= offset + item.raw.length) {
-                item.name = utf16le_to_utf8(raw_content.data() + name_start, name_bytes);
+                item.name = utils::utf16le_to_utf8(raw_content.data() + name_start, name_bytes);
             }
         }
         item.offset = static_cast<uint32_t>(offset);
@@ -383,7 +344,7 @@ std::string get_file_name(FileSystemContext& context, const std::vector<LocatedA
         const int rank = namespace_rank(file_name.name_space);
         if (rank > best_rank) {
             best_rank = rank;
-            best_name = utf16le_to_utf8(data.resident_data.data() + sizeof(FileNameAttr), name_bytes);
+            best_name = utils::utf16le_to_utf8(data.resident_data.data() + sizeof(FileNameAttr), name_bytes);
         }
     }
     return best_name;

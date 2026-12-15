@@ -7,14 +7,18 @@
 #include <sstream>
 
 #include "fs_analyzer/core/dispatcher.h"
+#include "fs_analyzer/utils/error.h"
 #include "fs_analyzer/ntfs/attr_proc.h"
 #include "fs_analyzer/ntfs/boot_proc.h"
 #include "fs_analyzer/ntfs/cluster_proc.h"
 #include "fs_analyzer/ntfs/entry_proc.h"
 #include "fs_analyzer/ntfs/idx_proc.h"
+#include "fs_analyzer/utils/encoding.h"
 #include "fs_analyzer/utils/struct_reader.h"
+#include "logic/format.h"
 
 using namespace ntfs;
+using namespace logic::text;
 
 namespace logic {
 
@@ -30,68 +34,13 @@ namespace {
 
 /***** Formatting helpers *****/
 
-std::string hex(uint64_t value, int width = 0) {
-    char buf[32];
-    std::snprintf(buf, sizeof(buf), "0x%0*llX", width, static_cast<unsigned long long>(value));
-    return buf;
-}
-
-std::string hex_bytes(const uint8_t* data, size_t size, size_t max_bytes = 32) {
-    std::string out;
-    char buf[4];
-    for (size_t i = 0; i < size && i < max_bytes; i++) {
-        std::snprintf(buf, sizeof(buf), "%02X", data[i]);
-        if (!out.empty()) out += ' ';
-        out += buf;
-    }
-    if (size > max_bytes) out += " ...";
-    return out;
-}
-
-std::string bytes_str(uint64_t size) {
-    std::string digits = std::to_string(size);
-    for (int i = static_cast<int>(digits.size()) - 3; i > 0; i -= 3) digits.insert(static_cast<size_t>(i), ",");
-    return digits + " bytes";
-}
-
-// Days since 1970-01-01 to civil date (H. Hinnant's algorithm, valid for any year)
-void civil_from_days(int64_t z, int64_t& y, unsigned& m, unsigned& d) {
-    z += 719468;
-    const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
-    const unsigned doe = static_cast<unsigned>(z - era * 146097);
-    const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    y = static_cast<int64_t>(yoe) + era * 400;
-    const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    const unsigned mp = (5 * doy + 2) / 153;
-    d = doy - (153 * mp + 2) / 5 + 1;
-    m = mp < 10 ? mp + 3 : mp - 9;
-    y += (m <= 2);
-}
-
 // NTFS timestamps: 100 ns intervals since 1601-01-01 UTC
 std::string filetime_str(uint64_t filetime) {
     if (filetime == 0) return "Not set";
     const int64_t seconds = static_cast<int64_t>(filetime / 10000000ULL) - 11644473600LL;
-    const uint64_t fraction = filetime % 10000000ULL;
-    int64_t days = seconds / 86400;
-    int64_t rem = seconds % 86400;
-    if (rem < 0) { rem += 86400; days--; }
-    int64_t y; unsigned m, d;
-    civil_from_days(days, y, m, d);
-    char buf[64];
-    std::snprintf(buf, sizeof(buf), "%04lld-%02u-%02u %02lld:%02lld:%02lld.%07llu UTC",
-                  static_cast<long long>(y), m, d, static_cast<long long>(rem / 3600),
-                  static_cast<long long>((rem / 60) % 60), static_cast<long long>(rem % 60),
-                  static_cast<unsigned long long>(fraction));
-    return buf;
-}
-
-std::string guid_str(const uint8_t* p) {
-    char buf[40];
-    std::snprintf(buf, sizeof(buf), "%08X-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X",
-                  StructReader::u32(p), StructReader::u16(p + 4), StructReader::u16(p + 6),
-                  p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15]);
-    return buf;
+    char fraction[16];
+    std::snprintf(fraction, sizeof(fraction), ".%07llu", static_cast<unsigned long long>(filetime % 10000000ULL));
+    return datetime_str(seconds) + fraction + " UTC";
 }
 
 std::string mft_ref_str(uint64_t reference) {
@@ -99,7 +48,7 @@ std::string mft_ref_str(uint64_t reference) {
 }
 
 std::string file_flags_str(uint32_t flags) {
-    static const std::vector<std::pair<uint32_t, const char*>> names = {
+    static const FlagNames names = {
         {STDINF_READONLY, "Read-only"}, {STDINF_HIDDEN, "Hidden"}, {STDINF_SYSTEM, "System"},
         {STDINF_ARCHIVE, "Archive"}, {STDINF_DEVICE, "Device"}, {STDINF_NORMAL, "Normal"},
         {STDINF_TEMPORARY, "Temporary"}, {STDINF_SPARSE_FILE, "Sparse"}, {STDINF_REPARSE_POINT, "Reparse point"},
@@ -107,11 +56,7 @@ std::string file_flags_str(uint32_t flags) {
         {STDINF_NOT_CONTENT_INDEXED, "Not content indexed"}, {STDINF_ENCRYPTED, "Encrypted"},
         {0x10000000, "Directory"}, {0x20000000, "Index view"},
     };
-    std::string decoded;
-    for (const auto& [flag, name] : names) {
-        if (flags & flag) decoded += (decoded.empty() ? "" : ", ") + std::string(name);
-    }
-    return hex(flags, 8) + (decoded.empty() ? "" : " (" + decoded + ")");
+    return flags_str(flags, 8, names);
 }
 
 std::string namespace_str(uint8_t name_space) {
@@ -138,16 +83,12 @@ std::string collation_str(uint32_t rule) {
 }
 
 std::string volume_flags_str(uint16_t flags) {
-    static const std::vector<std::pair<uint16_t, const char*>> names = {
+    static const FlagNames names = {
         {VOL_DIRTY, "Dirty"}, {VOL_RESIZE_LOG, "Resize $LogFile"}, {VOL_UPGRADE_MOUNT, "Upgrade on mount"},
         {VOL_MOUNT_NT, "Mounted on NT4"}, {VOL_DELETE_USN, "Deleting USN"}, {VOL_REPAIR, "Repair object IDs"},
         {VOL_MOD_CHKDSK, "Modified by chkdsk"},
     };
-    std::string decoded;
-    for (const auto& [flag, name] : names) {
-        if (flags & flag) decoded += (decoded.empty() ? "" : ", ") + std::string(name);
-    }
-    return hex(flags, 4) + (decoded.empty() ? "" : " (" + decoded + ")");
+    return flags_str(flags, 4, names);
 }
 
 std::string index_entry_flags_str(uint32_t flags) {
@@ -179,16 +120,15 @@ AttributeSummary make_attribute_summary(FileSystemContext& context, const Locate
 /***** Opening *****/
 
 std::unique_ptr<NtfsHandler> NtfsHandler::open(const std::string& path, bool is_partition, std::string* error) {
-    auto set_error = [&](const std::string& message) { if (error) *error = message; };
 
     std::string open_error;
     auto context = create_context(path, is_partition, &open_error);
     if (!context) {
-        set_error(open_error);
+        utils::set_error(error, open_error);
         return nullptr;
     }
     if (identify_filesystem(*context) != FSType::FS_NTFS) {
-        set_error("'" + path + "' is not an NTFS file system: its boot sector does not have the "
+        utils::set_error(error, "'" + path + "' is not an NTFS file system: its boot sector does not have the "
                   "\"NTFS    \" signature.");
         return nullptr;
     }
@@ -198,14 +138,13 @@ std::unique_ptr<NtfsHandler> NtfsHandler::open(const std::string& path, bool is_
 std::unique_ptr<NtfsHandler> NtfsHandler::create(std::unique_ptr<FileSystemContext> context,
                                                  const std::string& path, bool is_partition,
                                                  std::string* error) {
-    auto set_error = [&](const std::string& message) { if (error) *error = message; };
     if (!context || context->type != FSType::FS_NTFS) {
-        set_error("'" + path + "' is not an NTFS file system.");
+        utils::set_error(error, "'" + path + "' is not an NTFS file system.");
         return nullptr;
     }
     std::string init_error;
     if (!initialize(*context, &init_error)) {
-        set_error("NTFS metadata could not be initialized: " + init_error);
+        utils::set_error(error, "NTFS metadata could not be initialized: " + init_error);
         return nullptr;
     }
 
@@ -278,16 +217,7 @@ DataAreaInfo NtfsHandler::data_area_info() {
 
 ClusterChunk NtfsHandler::cluster_chunk(uint64_t page) {
     std::lock_guard<std::mutex> lock(mutex_);
-    ClusterStatus status = analyze_clusters(*context_, page);
-    ClusterChunk chunk;
-    chunk.start_cluster_index = status.start_cluster;
-    chunk.statuses = std::move(status.clusters);
-    for (auto s : chunk.statuses) {
-        if (s == ClusterStatus::USED) chunk.used_clusters++;
-        else if (s == ClusterStatus::BAD) chunk.bad_clusters++;
-        else chunk.free_clusters++;
-    }
-    return chunk;
+    return make_cluster_chunk(analyze_clusters(*context_, page));
 }
 
 std::vector<uint8_t> NtfsHandler::raw_cluster_bytes(uint64_t cluster_number) {
@@ -417,13 +347,13 @@ std::vector<AttributeField> NtfsHandler::parse_fields(uint32_t type, const std::
         add("namespace", namespace_str(static_cast<uint8_t>(u8(65))), 65, 1, "File name namespace");
         const uint32_t name_bytes = static_cast<uint32_t>(u8(64)) * 2;
         if (has(66, name_bytes) && name_bytes > 0) {
-            add("name", utf16le_to_utf8(d.data() + 66, name_bytes), 66, name_bytes, "File name (UTF-16LE)");
+            add("name", utils::utf16le_to_utf8(d.data() + 66, name_bytes), 66, name_bytes, "File name (UTF-16LE)");
         }
         break;
     }
 
     case ATTR_VOLUME_NAME:
-        if (n > 0) add("volume_name", utf16le_to_utf8(d.data(), n), 0, static_cast<uint32_t>(n), "Volume label (UTF-16LE)");
+        if (n > 0) add("volume_name", utils::utf16le_to_utf8(d.data(), n), 0, static_cast<uint32_t>(n), "Volume label (UTF-16LE)");
         break;
 
     case ATTR_VOLUME_INFO:

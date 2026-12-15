@@ -80,13 +80,13 @@ FAT_STRUCT_BEGIN(DirEntry) {
 } FAT_STRUCT_END(DirEntry)
 static_assert(sizeof(DirEntry) == 32, "DirEntry must be 32 bytes");
 
-#define FLAG_RDONLY 0x01
-#define FLAG_HIDDEN 0x02
-#define FLAG_SYSTEM 0x04
-#define FLAG_VOLABEL 0x08
-#define FLAG_LFN 0x0F
-#define FLAG_DIR 0x10
-#define FLAG_ARCH 0x20
+constexpr uint8_t FLAG_RDONLY = 0x01;
+constexpr uint8_t FLAG_HIDDEN = 0x02;
+constexpr uint8_t FLAG_SYSTEM = 0x04;
+constexpr uint8_t FLAG_VOLABEL = 0x08;
+constexpr uint8_t FLAG_LFN = 0x0F;
+constexpr uint8_t FLAG_DIR = 0x10;
+constexpr uint8_t FLAG_ARCH = 0x20;
 
 FAT_STRUCT_BEGIN(LFNEntry) {
     uint8_t alloc_status;   // Also sequence number (0xe5 unallocated)
@@ -100,9 +100,11 @@ FAT_STRUCT_BEGIN(LFNEntry) {
 } FAT_STRUCT_END(LFNEntry)
 static_assert(sizeof(LFNEntry) == 32, "LFNEntry must be 32 bytes");
 
+constexpr uint16_t BS_MAGIC = 0xAA55;   // Boot sector signature (offset 510)
+
 /**** Complete data structures for FAT ****/
 
-FAT_STRUCT_BEGIN(BootSectorFAT) {
+FAT_STRUCT_BEGIN(BootSector) {
     BootSectorCommon head;
     union {
         BootSector1216 tail_1216;
@@ -112,9 +114,15 @@ FAT_STRUCT_BEGIN(BootSectorFAT) {
 static_assert(sizeof(BootSector) == 512, "BootSector must be 512 bytes");
 
 
+typedef enum {
+    TYPE_12 = 12,
+    TYPE_16 = 16,
+    TYPE_32 = 32
+} FATType;
 
 struct FATImage {
     BootSector boot_sector_info{};
+    FATType type = TYPE_12;
 };
 
 }

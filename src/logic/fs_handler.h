@@ -41,6 +41,8 @@ protected:
     FsHandler(FSType type, std::string path, bool is_partition)
         : type_(type), path_(std::move(path)), is_partition_(is_partition) {}
 
+    static ClusterChunk make_cluster_chunk(ClusterStatus status);
+
 private:
     FSType type_;
     std::string path_;

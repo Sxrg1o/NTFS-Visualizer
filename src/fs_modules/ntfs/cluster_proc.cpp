@@ -3,25 +3,15 @@
 #include <algorithm>
 
 #include "fs_analyzer/ntfs/attr_proc.h"
+#include "fs_analyzer/utils/bits.h"
 
 namespace ntfs {
 
 /*****  Reading cluster info  *****/
 
-namespace {
-
-// Popcount of a byte without relying on compiler builtins
-uint8_t bits_set(uint8_t v) {
-    uint8_t count = 0;
-    while (v) { v &= static_cast<uint8_t>(v - 1); count++; }
-    return count;
-}
-
-} // namespace
-
 uint64_t cluster_chunk_count(FileSystemContext& context) {
     const auto& image_meta = std::get<NTFSImage>(context.metadata);
-    return (image_meta.total_clusters + CLUSTERS_X_CHUNK - 1) / CLUSTERS_X_CHUNK;
+    return utils::ceil_div(image_meta.total_clusters, CLUSTERS_X_CHUNK);
 }
 
 // Checking cluster status (BAD, FREE, USED) in a chunk of CLUSTERS_X_CHUNK clusters
@@ -47,7 +37,7 @@ ClusterStatus analyze_clusters(FileSystemContext& context, uint64_t chunk) {
     for (uint64_t cluster = start_cluster; cluster < end_cluster; cluster++) {
         const uint64_t byte_index = cluster / 8 - start_byte;
         if (byte_index >= bitmap.size()) break;
-        if ((bitmap[byte_index] >> (cluster % 8)) & 1) {
+        if (utils::bitmap_bit(bitmap.data(), cluster - start_byte * 8)) {
             status.clusters[cluster - start_cluster] = ClusterStatus::USED;
         }
     }
@@ -82,7 +72,7 @@ ClusterTotals count_clusters(FileSystemContext& context) {
             if (first_cluster + 8 > total) {   // Ignore padding bits past the last cluster
                 byte &= static_cast<uint8_t>((1u << (total - first_cluster)) - 1);
             }
-            totals.used += bits_set(byte);
+            totals.used += utils::popcount8(byte);
         }
     }
 

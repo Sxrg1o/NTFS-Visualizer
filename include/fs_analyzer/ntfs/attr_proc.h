@@ -49,6 +49,5 @@ std::string get_attr_name(FileSystemContext&, uint32_t);
 std::string get_file_permissions_string(const MFTEntry&, const StandardInfoAttr&);
 std::string get_attr_custom_name(const MFTAttr&);
 std::vector<AttrListItem> get_attribute_list_attr(const std::vector<uint8_t>&);
-std::string utf16le_to_utf8(const uint8_t* data, size_t size_bytes);
 
 } // namespace ntfs

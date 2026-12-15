@@ -6,18 +6,14 @@
 
 #include "fs_analyzer/ntfs/attr_proc.h"
 #include "fs_analyzer/ntfs/entry_proc.h"
+#include "fs_analyzer/utils/bits.h"
+#include "fs_analyzer/utils/encoding.h"
+#include "fs_analyzer/utils/error.h"
 #include "fs_analyzer/utils/struct_reader.h"
 
 namespace ntfs {
 
 namespace {
-
-void set_error(std::string* error, const std::string& message) {
-    if (error) *error = message;
-    std::cerr << "[NTFS] " << message << std::endl;
-}
-
-bool is_power_of_two(uint64_t v) { return v && !(v & (v - 1)); }
 
 // Fallback names used when $AttrDef cannot be read
 const std::unordered_map<uint32_t, const char*> kDefaultAttrNames = {
@@ -62,7 +58,7 @@ bool read_boot_sector(FileSystemContext& context, std::string* error) {
     BootSector bs = {};
     // Boot sector always at offset 0 (cluster 0 sector 0)
     if (!StructReader::read_at(bs, context.reader.get(), 0)) {
-        set_error(error, "Could not read the boot sector");
+        utils::set_error(error, "Could not read the boot sector", "NTFS");
         return false;
     }
 
@@ -70,21 +66,21 @@ bool read_boot_sector(FileSystemContext& context, std::string* error) {
     auto& image_meta = std::get<NTFSImage>(context.metadata);
 
     if (bs.oem_name != NTFS_MAGIC) {
-        set_error(error, "OEM ID is not \"NTFS    \"");
+        utils::set_error(error, "OEM ID is not \"NTFS    \"", "NTFS");
         return false;
     }
     if (bs.signature != BS_MAGIC) {
-        set_error(error, "Boot sector signature 0xAA55 not found");
+        utils::set_error(error, "Boot sector signature 0xAA55 not found", "NTFS");
         return false;
     }
-    if (!is_power_of_two(bs.bytes_x_sector) || bs.bytes_x_sector < 256 || bs.bytes_x_sector > 4096) {
-        set_error(error, "Invalid bytes per sector: " + std::to_string(bs.bytes_x_sector));
+    if (!utils::is_power_of_two(bs.bytes_x_sector) || bs.bytes_x_sector < 256 || bs.bytes_x_sector > 4096) {
+        utils::set_error(error, "Invalid bytes per sector: " + std::to_string(bs.bytes_x_sector), "NTFS");
         return false;
     }
 
     const uint32_t sectors_x_cluster = decode_sectors_per_cluster(bs.sectors_x_cluster);
-    if (!is_power_of_two(sectors_x_cluster)) {
-        set_error(error, "Invalid sectors per cluster: " + std::to_string(bs.sectors_x_cluster));
+    if (!utils::is_power_of_two(sectors_x_cluster)) {
+        utils::set_error(error, "Invalid sectors per cluster: " + std::to_string(bs.sectors_x_cluster), "NTFS");
         return false;
     }
 
@@ -94,12 +90,12 @@ bool read_boot_sector(FileSystemContext& context, std::string* error) {
     image_meta.entry_size = decode_record_size(bs.entry_size, image_meta.cluster_size);
     image_meta.index_record_size = decode_record_size(bs.index_size, image_meta.cluster_size);
 
-    if (image_meta.entry_size < 256 || image_meta.entry_size > 65536 || !is_power_of_two(image_meta.entry_size)) {
-        set_error(error, "Invalid MFT entry size: " + std::to_string(image_meta.entry_size));
+    if (image_meta.entry_size < 256 || image_meta.entry_size > 65536 || !utils::is_power_of_two(image_meta.entry_size)) {
+        utils::set_error(error, "Invalid MFT entry size: " + std::to_string(image_meta.entry_size), "NTFS");
         return false;
     }
     if (bs.cluster_MFT_start >= image_meta.total_clusters) {
-        set_error(error, "MFT start cluster is outside of the volume");
+        utils::set_error(error, "MFT start cluster is outside of the volume", "NTFS");
         return false;
     }
 
@@ -119,7 +115,7 @@ static bool load_mft(FileSystemContext& context, std::string* error) {
 
     MFTEntry mft_entry = read_mft_entry(context, MDF_MFT);
     if (!mft_entry.valid) {
-        set_error(error, "MFT entry 0 ($MFT) has no valid FILE signature");
+        utils::set_error(error, "MFT entry 0 ($MFT) has no valid FILE signature", "NTFS");
         return false;
     }
 
@@ -127,7 +123,7 @@ static bool load_mft(FileSystemContext& context, std::string* error) {
     // entries referenced by $ATTRIBUTE_LIST (they live in the first extent)
     MFTAttr* data = find_attr_name(mft_entry, ATTR_DATA, "");
     if (!data || data->header.resident_flag == ATTR_RESIDENT) {
-        set_error(error, "$MFT has no non-resident $DATA attribute");
+        utils::set_error(error, "$MFT has no non-resident $DATA attribute", "NTFS");
         return false;
     }
     image_meta.mft_data = read_data_attribute(context, mft_entry, *data);
@@ -140,7 +136,7 @@ static bool load_mft(FileSystemContext& context, std::string* error) {
 
     image_meta.mft_bitmap = read_full_data_attribute(context, mft_entry, ATTR_BITMAP, "", &found);
     if (!found) {
-        set_error(error, "$MFT has no $BITMAP attribute");
+        utils::set_error(error, "$MFT has no $BITMAP attribute", "NTFS");
         return false;
     }
     return true;
@@ -166,7 +162,7 @@ void get_attr_def_info(FileSystemContext& context) {
             if (!StructReader::from_bytes(def, data, i * sizeof(AttrDefAttr))) break;
             if (def.type == 0) break;   // End of the table
 
-            std::string attr_name = utf16le_to_utf8(reinterpret_cast<const uint8_t*>(def.name), sizeof(def.name));
+            std::string attr_name = utils::utf16le_to_utf8(reinterpret_cast<const uint8_t*>(def.name), sizeof(def.name));
             while (!attr_name.empty() && (attr_name.back() == ' ' || attr_name.back() == '\0')) {
                 attr_name.pop_back();
             }
@@ -201,7 +197,7 @@ void get_volume_info(FileSystemContext& context) {
     if (MFTAttr* name_attr = find_attribute(entry, ATTR_VOLUME_NAME)) {
         DataAttr name = read_data_attribute(context, entry, *name_attr);
         std::vector<uint8_t> bytes = read_data_portion(context, name, 0, name.logical_size);
-        image_meta.volume_name = utf16le_to_utf8(bytes.data(), bytes.size());
+        image_meta.volume_name = utils::utf16le_to_utf8(bytes.data(), bytes.size());
     }
 }
 

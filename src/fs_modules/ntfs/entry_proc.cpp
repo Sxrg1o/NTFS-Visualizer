@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "fs_analyzer/ntfs/attr_proc.h"
+#include "fs_analyzer/utils/encoding.h"
 #include "fs_analyzer/utils/struct_reader.h"
 
 namespace ntfs {
@@ -100,7 +101,7 @@ MFTEntry parse_mft_entry(std::vector<uint8_t> raw, uint64_t number) {
             const size_t name_start = offset + attr.header.name_off;
             const size_t name_bytes = static_cast<size_t>(attr.header.name_length) * 2;
             if (name_start + name_bytes <= attr_end) {
-                attr.name = utf16le_to_utf8(entry.raw.data() + name_start, name_bytes);
+                attr.name = utils::utf16le_to_utf8(entry.raw.data() + name_start, name_bytes);
             }
         }
 

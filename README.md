@@ -52,6 +52,7 @@ The graphical interface offers multiple specialized views for analysis:
 ```
 include/fs_analyzer/   Parser headers (core reader, NTFS structures and modules)
 src/core/              Reader and file system detection
+src/utils/             Helpers shared by the file system modules (headers in include/fs_analyzer/utils/)
 src/fs_modules/ntfs/   NTFS parsing: boot sector, MFT entries, attributes, indexes, clusters
 src/logic/             FsHandler (common views) and NtfsHandler: view models consumed by the GUI
 gui/                   Qt 6 interface (widgets mirror the tabs of the application)
@@ -68,6 +69,8 @@ The parser and the GUI only depend on a file system in these places:
 3. `include/fs_analyzer/<fs>/` and `src/fs_modules/<fs>/`: the parser, as free functions over `FileSystemContext` inside `namespace <fs>` (like `namespace ntfs` in `src/fs_modules/ntfs/`), added to `fs_analyzer` in `CMakeLists.txt`. Constants go in the namespace as `constexpr`, not `#define`, so modules can reuse names (`BootSector`, `read_boot_sector`...) without clashing.
 4. `src/logic/<fs>_handler.*`: a class derived from `logic::FsHandler`, which gives the Boot Sector and Data Area tabs, plus the methods of its own views; and its case in `from_context()` (`src/logic/fs_handler.cpp`).
 5. `gui/widgets/tabs.cpp`: its case in `Tabs::addFileSystemTabs()` for its own tabs (the View menu follows the tabs).
+
+Before writing a helper, check the shared ones: `include/fs_analyzer/utils/` for the parser (`StructReader`, `bits.h`, `encoding.h` with UTF-16LE to UTF-8, `error.h`), `CLUSTERS_X_CHUNK` and `ClusterStatus` in `core/cluster_status.h`, `src/logic/format.h` for the text of the view models (hex, sizes, dates, GUIDs, flags) and `FsHandler::make_cluster_chunk()`.
 
 ---
 

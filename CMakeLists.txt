@@ -31,12 +31,15 @@ endif()
 add_library(fs_analyzer STATIC
     src/core/read.cpp
     src/core/dispatcher.cpp
+    src/utils/encoding.cpp
+    src/fs_modules/fat/boot_proc.cpp
     src/fs_modules/ntfs/attr_proc.cpp
     src/fs_modules/ntfs/boot_proc.cpp
     src/fs_modules/ntfs/cluster_proc.cpp
     src/fs_modules/ntfs/entry_proc.cpp
     src/fs_modules/ntfs/idx_proc.cpp
     # Application logic: turns parser structures into view models
+    src/logic/format.cpp
     src/logic/fs_handler.cpp
     src/logic/ntfs_handler.cpp
 )

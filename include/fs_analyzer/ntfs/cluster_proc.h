@@ -7,8 +7,6 @@
 
 namespace ntfs {
 
-// Clusters per page of the data area view
-constexpr uint64_t CLUSTERS_X_CHUNK = 1024;
 
 struct ClusterTotals {
     uint64_t used = 0;

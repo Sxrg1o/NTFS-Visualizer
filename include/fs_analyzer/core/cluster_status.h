@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <vector>
 
+constexpr uint64_t CLUSTERS_X_CHUNK = 1024;
+
 // Allocation state of a range of clusters, shared by every file system module
 // (the cluster map of the GUI draws it)
 struct ClusterStatus {

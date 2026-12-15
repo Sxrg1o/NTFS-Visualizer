@@ -1,6 +1,7 @@
 #include "logic/fs_handler.h"
 
 #include "fs_analyzer/core/dispatcher.h"
+#include "fs_analyzer/utils/error.h"
 #include "logic/ntfs_handler.h"
 
 namespace logic {
@@ -9,13 +10,24 @@ const char* FsHandler::type_name() const {
     return fs_type_name(type_);
 }
 
+ClusterChunk FsHandler::make_cluster_chunk(ClusterStatus status) {
+    ClusterChunk chunk;
+    chunk.start_cluster_index = status.start_cluster;
+    chunk.statuses = std::move(status.clusters);
+    for (auto s : chunk.statuses) {
+        if (s == ClusterStatus::USED) chunk.used_clusters++;
+        else if (s == ClusterStatus::BAD) chunk.bad_clusters++;
+        else chunk.free_clusters++;
+    }
+    return chunk;
+}
+
 namespace {
 
 std::unique_ptr<FsHandler> from_context(std::unique_ptr<FileSystemContext> context, const std::string& path,
                                         bool is_partition, std::string* error) {
-    auto set_error = [&](const std::string& message) { if (error) *error = message; };
     if (!context) {
-        set_error("Could not open '" + path + "'.");
+        utils::set_error(error, "Could not open '" + path + "'.");
         return nullptr;
     }
 
@@ -27,7 +39,7 @@ std::unique_ptr<FsHandler> from_context(std::unique_ptr<FileSystemContext> conte
         break;
     }
 
-    set_error("'" + path + "' does not contain a supported file system (" + supported_filesystems() + "). "
+    utils::set_error(error, "'" + path + "' does not contain a supported file system (" + supported_filesystems() + "). "
               "Open a partition or a partition image, not a whole disk with a partition table "
               "(for example /dev/sdb1, not /dev/sdb).");
     return nullptr;
