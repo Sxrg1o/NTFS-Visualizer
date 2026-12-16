@@ -33,6 +33,8 @@ add_library(fs_analyzer STATIC
     src/core/dispatcher.cpp
     src/utils/encoding.cpp
     src/fs_modules/fat/boot_proc.cpp
+    src/fs_modules/fat/cluster_proc.cpp
+    src/fs_modules/fat/fat_proc.cpp
     src/fs_modules/ntfs/attr_proc.cpp
     src/fs_modules/ntfs/boot_proc.cpp
     src/fs_modules/ntfs/cluster_proc.cpp
@@ -42,6 +44,7 @@ add_library(fs_analyzer STATIC
     src/logic/format.cpp
     src/logic/fs_handler.cpp
     src/logic/ntfs_handler.cpp
+    src/logic/fat_handler.cpp
 )
 target_include_directories(fs_analyzer PUBLIC include src)
 # Version shown by the GUI (About) and the inspector (--version)

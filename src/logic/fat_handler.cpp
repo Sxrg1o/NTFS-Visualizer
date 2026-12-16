@@ -1,0 +1,188 @@
+#include "logic/fat_handler.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <functional>
+#include <iostream>
+#include <sstream>
+
+#include "fs_analyzer/core/dispatcher.h"
+#include "fs_analyzer/utils/error.h"
+#include "fs_analyzer/fat/cluster_proc.h"
+#include "fs_analyzer/fat/boot_proc.h"
+#include "fs_analyzer/utils/encoding.h"
+#include "fs_analyzer/utils/struct_reader.h"
+#include "logic/format.h"
+
+using namespace fat;
+using namespace logic::text;
+
+namespace logic {
+namespace {
+
+// Text field padded with spaces ("NO NAME    " -> "NO NAME")
+std::string padded_str(const uint8_t* data, size_t size) {
+    std::string text(reinterpret_cast<const char*>(data), size);
+    const size_t end = text.find_last_not_of(' ');
+    return end == std::string::npos ? std::string() : text.substr(0, end + 1);
+}
+
+// "1234-ABCD", as DOS and Windows show the volume serial number
+std::string serial_str(uint32_t serial) {
+    char text[16];
+    std::snprintf(text, sizeof(text), "%04X-%04X", serial >> 16, serial & 0xFFFF);
+    return text;
+}
+
+std::string fat_type_name(FATType type) {
+    switch (type) {
+    case TYPE_12: return "FAT12";
+    case TYPE_16: return "FAT16";
+    case TYPE_32: return "FAT32";
+    }
+    return "FAT";
+}
+
+} // namespace
+
+/***** Opening *****/
+
+std::unique_ptr<FATHandler> FATHandler::open(const std::string& path, bool is_partition, std::string* error) {
+
+    std::string open_error;
+    auto context = create_context(path, is_partition, &open_error);
+    if (!context) {
+        utils::set_error(error, open_error);
+        return nullptr;
+    }
+    if (identify_filesystem(*context) != FSType::FS_FAT) {
+        utils::set_error(error, "'" + path + "' is not an FAT file system: it has an incorrect geometry");
+        return nullptr;
+    }
+    return create(std::move(context), path, is_partition, error);
+}
+
+std::unique_ptr<FATHandler> FATHandler::create(std::unique_ptr<FileSystemContext> context,
+                                                 const std::string& path, bool is_partition,
+                                                 std::string* error) {
+    if (!context || context->type != FSType::FS_FAT) {
+        utils::set_error(error, "'" + path + "' is not an FAT file system.");
+        return nullptr;
+    }
+    std::string init_error;
+    if (!initialize(*context, &init_error)) {
+        utils::set_error(error, "FAT metadata could not be initialized: " + init_error);
+        return nullptr;
+    }
+
+    std::unique_ptr<FATHandler> handler(new FATHandler(path, is_partition));
+    handler->context_ = std::move(context);
+
+    const auto& meta = std::get<FATImage>(handler->context_->metadata);
+    const ClusterTotals totals = count_clusters(*handler->context_);
+    DataAreaInfo& info = handler->data_area_;
+    info.total_clusters = meta.total_clusters;
+    info.cluster_size_bytes = meta.cluster_size;
+    info.total_size_bytes = meta.total_clusters * meta.cluster_size;
+    info.clusters_per_page = CLUSTERS_X_CHUNK;
+    info.total_pages = cluster_chunk_count(*handler->context_);
+    info.used_clusters = totals.used;
+    info.free_clusters = totals.free;
+    info.bad_clusters = totals.bad;
+    return handler;
+}
+
+/***** Boot Sector *****/
+
+BootSectorInfo FATHandler::boot_sector_info() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto& meta = std::get<FATImage>(context_->metadata);
+    const BootSector& bs = meta.boot_sector_info;
+    BootSectorInfo info;
+
+    const auto* raw = reinterpret_cast<const uint8_t*>(&bs);
+    info.raw_bytes.assign(raw, raw + sizeof(BootSector));
+
+    const BootSectorCommon& bsc = bs.head;
+    const bool is_fat32 = meta.type == TYPE_32;
+    const auto at_byte = [](uint64_t offset) { return "at byte " + group_digits(offset); };
+    // Only one of the two total sector fields is used; the volume geometry goes next to it
+    const std::string geometry = " (data area " + at_byte(meta.data_offset) + ", " + group_digits(meta.total_clusters) + " clusters)";
+    const bool small_total = bsc.total_sectors_small != 0;
+
+    // Fields shared by FAT12/16/32 (offsets 0-35)
+    info.fields = {
+        {"Jump Instruction", hex_bytes(bsc.jump_instruction, 3), 0, 3},
+        {"OEM Name", padded_str(raw + 3, 8), 3, 8},
+        {"Bytes Per Sector", std::to_string(bsc.bytes_per_sector), 11, 2},
+        {"Sectors Per Cluster", std::to_string(bsc.sectors_per_cluster) + " (cluster = " + bytes_str(meta.cluster_size) + ")", 13, 1},
+        {"Reserved Sectors", std::to_string(bsc.reserved_size) + " (FAT 0 " + at_byte(uint64_t{bsc.reserved_size} * bsc.bytes_per_sector) + ")", 14, 2},
+        {"Number of FATs", std::to_string(bsc.n_fats), 16, 1},
+        {"Root Directory Entries", is_fat32 ? "0 (FAT32: the root directory is a cluster chain)"
+                                            : std::to_string(bsc.max_files_root) + " (" + at_byte(meta.root_dir_offset) + ")", 17, 2},
+        {"Total Sectors (16-bit)", std::to_string(bsc.total_sectors_small) + (small_total ? geometry : " (uses the 32-bit field)"), 19, 2},
+        {"Media Descriptor", hex(bsc.media_type, 2), 21, 1},
+        {"Sectors Per FAT (16-bit)", std::to_string(bsc.fat_size) + (bsc.fat_size == 0 ? " (FAT32: uses the 32-bit field)" : " (FAT = " + bytes_str(meta.fat_size_bytes) + ")"), 22, 2},
+        {"Sectors Per Track", std::to_string(bsc.sectors_per_track), 24, 2},
+        {"Number of Heads", std::to_string(bsc.total_heads), 26, 2},
+        {"Hidden Sectors", std::to_string(bsc.sectors_partition) + " (sectors before the partition)", 28, 4},
+        {"Total Sectors (32-bit)", std::to_string(bsc.total_sectors_big) + (small_total ? "" : geometry), 32, 4},
+    };
+
+    // The extended fields depend on the type; serial, label and type exist only with signature 0x29
+    const auto add_extended = [&](uint8_t drive, uint8_t ext_signature, uint32_t serial, const uint8_t* label,
+                                  uint64_t type_label, uint32_t base) {
+        const auto* type_text = reinterpret_cast<const uint8_t*>(&type_label);
+        const std::string valid = ext_signature == 0x29 ? " (serial, label and type present)" : " (serial, label and type not present)";
+        info.fields.push_back({"Drive Number", hex(drive, 2), base, 1});
+        info.fields.push_back({"Extended Boot Signature", hex(ext_signature, 2) + valid, base + 2, 1});
+        info.fields.push_back({"Volume Serial Number", serial_str(serial), base + 3, 4});
+        info.fields.push_back({"Volume Label", padded_str(label, 11), base + 7, 11});
+        // The type label is informative only: the real type comes from the number of clusters
+        info.fields.push_back({"File System Type Label", padded_str(type_text, 8) +
+                                                         " (detected: " + fat_type_name(meta.type) + ")", base + 18, 8});
+    };
+
+    if (is_fat32) {
+        const BootSector32& t = bs.tail_32;
+        const uint16_t flags = t.write_to_fat;
+        const std::string mirroring = (flags & 0x80) ? "only FAT " + std::to_string(flags & 0x0F) + " is active"
+                                                     : "mirrored to all FATs";
+        info.fields.push_back({"Sectors Per FAT (32-bit)", std::to_string(t.fat_size) + " (FAT = " + bytes_str(meta.fat_size_bytes) + ")", 36, 4});
+        info.fields.push_back({"Extended Flags", hex(flags, 4) + " (" + mirroring + ", " + at_byte(meta.fat_offset) + ")", 40, 2});
+        info.fields.push_back({"File System Version", std::to_string(t.majmin_version >> 8) + "." + std::to_string(t.majmin_version & 0xFF), 42, 2});
+        info.fields.push_back({"Root Directory Cluster", std::to_string(t.root_dir_cluster) + " (" + at_byte(meta.root_dir_offset) + ")", 44, 4});
+        info.fields.push_back({"FSInfo Sector", std::to_string(t.fsinfo_sector), 48, 2});
+        info.fields.push_back({"Backup Boot Sector", std::to_string(t.bootbackup_sector), 50, 2});
+        add_extended(t.drive_number, t.extboot_signature, t.serial_number, t.volume_label, t.type_label, 64);
+    } else {
+        const BootSector1216& t = bs.tail_1216;
+        add_extended(t.drive_number, t.extboot_signature, t.serial_number, t.volume_label, t.type_label, 36);
+    }
+    info.fields.push_back({"Boot Signature", hex(bs.tail_32.signature, 4), 510, 2});
+    return info;
+}
+
+/***** Data area *****/
+
+DataAreaInfo FATHandler::data_area_info() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return data_area_;
+}
+
+ClusterChunk FATHandler::cluster_chunk(uint64_t page) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return make_cluster_chunk(analyze_clusters(*context_, page));
+}
+
+std::vector<uint8_t> FATHandler::raw_cluster_bytes(uint64_t cluster_number) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return read_raw_cluster(*context_, cluster_number);
+}
+
+uint64_t FATHandler::cluster_byte_offset(uint64_t cluster_number) const {
+    // FAT numbers data clusters from 2, at the start of the data area
+    return cluster_offset(std::get<FATImage>(context_->metadata), cluster_number);
+}
+
+}

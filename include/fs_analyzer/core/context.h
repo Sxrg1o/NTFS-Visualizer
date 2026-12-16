@@ -12,7 +12,7 @@
 enum class FSType {
     FS_UNKNOWN,
     FS_NTFS,
-    FS_FAT32
+    FS_FAT
 };
 
 // Metadata of the identified file system. std::monostate until

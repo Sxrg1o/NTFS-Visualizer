@@ -62,7 +62,7 @@ struct FileSystemProbe {
 // Probed in order: put the most specific signatures first
 const FileSystemProbe kProbes[] = {
     {FSType::FS_NTFS, "NTFS", ntfs::is_ntfs_boot_sector, [](FSMetadata& m) { m.emplace<ntfs::NTFSImage>(); }},
-    {FSType::FS_FAT32, "FAT32", fat::is_fat_boot_sector, [](FSMetadata& m) { m.emplace<fat::FATImage>(); }},
+    {FSType::FS_FAT, "FAT", fat::is_fat_boot_sector, [](FSMetadata& m) { m.emplace<fat::FATImage>(); }},
 };
 
 } // namespace

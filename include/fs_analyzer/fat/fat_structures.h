@@ -102,6 +102,15 @@ static_assert(sizeof(LFNEntry) == 32, "LFNEntry must be 32 bytes");
 
 constexpr uint16_t BS_MAGIC = 0xAA55;   // Boot sector signature (offset 510)
 
+// Greater than
+constexpr uint16_t fat12_eof = 0x0ff8;
+constexpr uint16_t fat16_eof = 0xfff8;
+constexpr uint32_t fat32_eof = 0x0ffffff8;
+// Exact value
+constexpr uint16_t fat12_bad = 0x0ff7;
+constexpr uint16_t fat16_bad = 0xfff7;
+constexpr uint32_t fat32_bad = 0x0ffffff7;
+
 /**** Complete data structures for FAT ****/
 
 FAT_STRUCT_BEGIN(BootSector) {
@@ -113,6 +122,18 @@ FAT_STRUCT_BEGIN(BootSector) {
 } FAT_STRUCT_END(BootSector)
 static_assert(sizeof(BootSector) == 512, "BootSector must be 512 bytes");
 
+typedef enum {
+    Free,
+    Next,
+    EOC,
+    Bad,
+    Reserved    // 1, 0xFF0-0xFF6 style values or a cluster past the end
+} EntryType;
+
+struct FatEntry {
+    uint32_t raw = 0;
+    EntryType type = EntryType::Free;
+};
 
 typedef enum {
     TYPE_12 = 12,
@@ -123,6 +144,12 @@ typedef enum {
 struct FATImage {
     BootSector boot_sector_info{};
     FATType type = TYPE_12;
+    uint64_t total_clusters = 0;
+    uint64_t fat_offset = 0;
+    uint64_t fat_size_bytes = 0;
+    uint64_t root_dir_offset = 0;
+    uint64_t data_offset = 0;
+    uint64_t cluster_size = 0;
 };
 
 }

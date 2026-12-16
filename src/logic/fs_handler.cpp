@@ -1,7 +1,9 @@
 #include "logic/fs_handler.h"
 
+#include "fs_analyzer/core/context.h"
 #include "fs_analyzer/core/dispatcher.h"
 #include "fs_analyzer/utils/error.h"
+#include "logic/fat_handler.h"
 #include "logic/ntfs_handler.h"
 
 namespace logic {
@@ -35,6 +37,8 @@ std::unique_ptr<FsHandler> from_context(std::unique_ptr<FileSystemContext> conte
     switch (identify_filesystem(*context)) {
     case FSType::FS_NTFS:
         return NtfsHandler::create(std::move(context), path, is_partition, error);
+    case FSType::FS_FAT:
+        return FATHandler::create(std::move(context), path, is_partition, error);
     case FSType::FS_UNKNOWN:
         break;
     }

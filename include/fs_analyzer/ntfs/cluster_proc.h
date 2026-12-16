@@ -7,7 +7,6 @@
 
 namespace ntfs {
 
-
 struct ClusterTotals {
     uint64_t used = 0;
     uint64_t free = 0;
