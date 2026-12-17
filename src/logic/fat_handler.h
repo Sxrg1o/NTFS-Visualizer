@@ -30,7 +30,7 @@ public:
     uint64_t cluster_byte_offset(uint64_t cluster_number) const override;
 
     // Rows of the FAT table: entry i is the one of cluster first_cluster + i
-    std::vector<fat::FatEntry> list_fat_entries(uint64_t first_cluster, uint64_t count);
+    std::vector<FATEntrySummary> list_fat_entries(uint32_t first_cluster, uint32_t count);
     // Detail of one entry, with the chain that continues from it
     FATEntryLayout get_fat_entry_layout(uint64_t cluster);
 

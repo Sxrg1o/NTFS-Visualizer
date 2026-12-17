@@ -1,12 +1,13 @@
 # Tests
 
-Two scripts, plus a checklist for the parts only a person can judge (the GUI).
+A few scripts, plus a checklist for the parts only a person can judge (the GUI).
 
 | Script | What it does |
 | --- | --- |
 | `make_test_images.sh` | Builds small NTFS images, **one per scenario**, each with a `.manifest` of expected values read back with ntfs-3g. |
 | `check_image.sh` | Checks the parser on any image: no crashes (`walk`), then compares with the manifest and with The Sleuth Kit. |
 | `mark_bad_clusters.py` | Marks free clusters of an (unmounted) NTFS image as bad, like chkdsk: real runs in `$BadClus:$Bad` and set bits in `$Bitmap`. Used by the `bad-clusters` scenario; also works on your own images: `tests/mark_bad_clusters.py disk.img 500 900+16`. |
+| `make_fat_images.py` | Builds small FAT12/16/32 images in `tests/images/fat/` (no root or Docker: only `dosfstools` and `mtools`). Each one has a `.txt` with the clusters of every file, to compare with the GUI by eye. `make check` does not read them. See `--help` for the scenarios. |
 
 ## Requirements
 

@@ -105,6 +105,9 @@ if(NTFS_BUILD_GUI)
         gui/widgets/mft_sector/views/structured/mft_detail_inspector.cpp gui/widgets/mft_sector/views/structured/mft_detail_inspector.h
         gui/widgets/mft_sector/views/structured/special_structure_widgets.cpp gui/widgets/mft_sector/views/structured/special_structure_widgets.h
         gui/widgets/mft_sector/views/structured/structured_view.cpp gui/widgets/mft_sector/views/structured/structured_view.h
+        gui/widgets/fat/fat_tab.cpp gui/widgets/fat/fat_tab.h
+        gui/widgets/fat/fat_entries_panel.cpp gui/widgets/fat/fat_entries_panel.h
+        gui/widgets/fat/fat_chain_panel.cpp gui/widgets/fat/fat_chain_panel.h
     )
     qt_add_resources(ntfs_visualizer "assets"
         PREFIX "/"

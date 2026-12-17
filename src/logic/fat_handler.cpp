@@ -199,9 +199,14 @@ uint64_t FATHandler::cluster_byte_offset(uint64_t cluster_number) const {
 
 /***** FAT *****/
 
-std::vector<FatEntry> FATHandler::list_fat_entries(uint64_t first_cluster, uint64_t count) {
+std::vector<FATEntrySummary> FATHandler::list_fat_entries(uint32_t first_cluster, uint32_t count) {
     std::lock_guard<std::mutex> lock(mutex_);
-    return read_fat_entries(*context_, first_cluster, count);
+    std::vector<fat::FatEntry> entries = read_fat_entries(*context_, first_cluster, count);
+    std::vector<FATEntrySummary> result;
+    for (uint32_t i = 0; i < entries.size(); i++) {
+        result.push_back({first_cluster+i, entries[i].raw, entries[i].type});
+    }
+    return result;
 }
 
 FATEntryLayout FATHandler::get_fat_entry_layout(uint64_t cluster) {

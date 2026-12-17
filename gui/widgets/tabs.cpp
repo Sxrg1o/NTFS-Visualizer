@@ -5,11 +5,14 @@
 #include <memory>
 
 #include "fs_analyzer/core/context.h"
-#include "logic/fat_handler.h"
+
 #include "widgets/boot_sector/boot_sector.h"
 #include "widgets/data_sector/data_area.h"
 #include "widgets/mft_sector/mft_tab.h"
 
+#include "widgets/fat/fat_tab.h"
+
+#include "logic/fat_handler.h"
 #include "logic/ntfs_handler.h"
 
 Tabs::Tabs(QWidget* parent) : QWidget(parent) {
@@ -60,7 +63,7 @@ void Tabs::addFileSystemTabs(const std::shared_ptr<logic::FsHandler>& handler) {
     }
     case FSType::FS_FAT: {
         auto fat = std::static_pointer_cast<logic::FATHandler>(handler);
-        //tab_widget_->addTab(new FATTab(fat), tr("FAT"));
+        tab_widget_->addTab(new FATTab(fat), tr("FAT"));
         //tab_widget_->addTab(new DirTab(fat), tr("FAT"));
         break;
     }
