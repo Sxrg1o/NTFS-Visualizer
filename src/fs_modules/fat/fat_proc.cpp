@@ -75,12 +75,69 @@ std::vector<FatEntry> read_fat_entries(FileSystemContext& context, uint64_t firs
 }
 
 FatEntry read_fat_entry(FileSystemContext& context, uint64_t cluster) {
+    const auto& image_meta = std::get<FATImage>(context.metadata);
+    FatEntry entry;
+    entry.raw = static_cast<uint32_t>(cluster);
+    entry.type = Reserved;
+    if (cluster < 2 || cluster > image_meta.total_clusters + 1) return entry;
+
     const std::vector<FatEntry> entries = read_fat_entries(context, cluster, 1);
     if (!entries.empty()) return entries.front();
-
-    FatEntry entry;
-    entry.type = Reserved;
+    entry.type = ReadError;
     return entry;
+}
+
+ClusterChain get_entry_chain(FileSystemContext& context, uint64_t first_cluster) {
+    const auto& image_meta = std::get<FATImage>(context.metadata);
+    const uint64_t end_total = image_meta.total_clusters + 2;
+
+    ClusterChain chain;
+    chain.last.raw = static_cast<uint32_t>(first_cluster);
+    chain.last.type = Reserved;
+    if (first_cluster < 2 || first_cluster >= end_total) return chain;
+
+    // Entries are read in aligned windows of one sector of FAT (512 bytes)
+    constexpr uint64_t WINDOW_BYTES = 512;
+    const uint64_t window_size = WINDOW_BYTES * 8 / image_meta.type;
+    std::vector<FatEntry> window;
+    uint64_t window_first = 0;
+    auto entry_of = [&](uint64_t cluster, FatEntry& entry) {
+        if (cluster < window_first || cluster >= window_first + window.size()) {
+            window_first = std::max<uint64_t>(2, cluster - cluster % window_size);
+            window = read_fat_entries(context, window_first, window_size);
+            if (cluster >= window_first + window.size()) return false;
+        }
+        entry = window[cluster - window_first];
+        return true;
+    };
+
+    // A cluster seen twice closes a cycle
+    constexpr size_t SHORT_CHAIN = 64;
+    std::vector<bool> visited;
+    auto seen = [&](uint32_t next) {
+        if (!visited.empty()) return static_cast<bool>(visited[next]);
+        return std::find(chain.clusters.begin(), chain.clusters.end(), next) != chain.clusters.end();
+    };
+
+    uint64_t cluster = first_cluster;
+    while (true) {
+        chain.clusters.push_back(static_cast<uint32_t>(cluster));
+        if (!visited.empty()) {
+            visited[cluster] = true;
+        } else if (chain.clusters.size() > SHORT_CHAIN) {
+            visited.assign(end_total, false);
+            for (uint32_t c : chain.clusters) visited[c] = true;
+        }
+
+        if (!entry_of(cluster, chain.last)) {
+            chain.last.raw = 0;
+            chain.last.type = ReadError;
+            break;
+        }
+        if (chain.last.type != Next || seen(chain.last.raw)) break;
+        cluster = chain.last.raw;
+    }
+    return chain;
 }
 
 } // namespace fat

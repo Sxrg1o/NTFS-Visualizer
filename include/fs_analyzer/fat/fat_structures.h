@@ -127,7 +127,8 @@ typedef enum {
     Next,
     EOC,
     Bad,
-    Reserved    // 1, 0xFF0-0xFF6 style values or a cluster past the end
+    Reserved,   // 1, 0xFF0-0xFF6 style values or a cluster past the end
+    ReadError   // The FAT could not be read (never stored on disk)
 } EntryType;
 
 struct FatEntry {

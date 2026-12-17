@@ -7,11 +7,14 @@
 #include <sstream>
 
 #include "fs_analyzer/core/dispatcher.h"
+#include "fs_analyzer/fat/fat_proc.h"
+#include "fs_analyzer/fat/fat_structures.h"
 #include "fs_analyzer/utils/error.h"
 #include "fs_analyzer/fat/cluster_proc.h"
 #include "fs_analyzer/fat/boot_proc.h"
 #include "fs_analyzer/utils/encoding.h"
 #include "fs_analyzer/utils/struct_reader.h"
+#include "logic/fat_models.h"
 #include "logic/format.h"
 
 using namespace fat;
@@ -32,6 +35,15 @@ std::string serial_str(uint32_t serial) {
     char text[16];
     std::snprintf(text, sizeof(text), "%04X-%04X", serial >> 16, serial & 0xFFFF);
     return text;
+}
+
+std::vector<ClusterRun> cluster_runs(const std::vector<uint32_t>& clusters) {
+    std::vector<ClusterRun> runs;
+    for (uint32_t cluster : clusters) {
+        if (!runs.empty() && cluster == runs.back().last + 1) runs.back().last = cluster;
+        else runs.push_back({cluster, cluster});
+    }
+    return runs;
 }
 
 std::string fat_type_name(FATType type) {
@@ -185,4 +197,26 @@ uint64_t FATHandler::cluster_byte_offset(uint64_t cluster_number) const {
     return cluster_offset(std::get<FATImage>(context_->metadata), cluster_number);
 }
 
+/***** FAT *****/
+
+std::vector<FatEntry> FATHandler::list_fat_entries(uint64_t first_cluster, uint64_t count) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return read_fat_entries(*context_, first_cluster, count);
 }
+
+FATEntryLayout FATHandler::get_fat_entry_layout(uint64_t cluster) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    FATEntryLayout layout;
+    layout.cluster = static_cast<uint32_t>(cluster);
+    layout.entry = read_fat_entry(*context_, cluster);
+    layout.chain.last = layout.entry;
+    if (layout.entry.type == Free || layout.entry.type == Bad) return layout;
+
+    const ClusterChain chain = get_entry_chain(*context_, cluster);
+    layout.chain.n_clusters = chain.clusters.size();
+    layout.chain.last = chain.last;
+    layout.chain.runs = cluster_runs(chain.clusters);
+    return layout;
+}
+
+} // namespace logic
