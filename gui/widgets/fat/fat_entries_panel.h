@@ -19,7 +19,7 @@ public:
 
     explicit FATEntriesPanel(std::shared_ptr<logic::FATHandler> handler, QWidget* parent = nullptr);
     void loadInitialData();
-    void goToEntry(uint32_t entry_number);
+    void goToEntry(uint32_t entry_number, bool select = true);
     void highlightChain(const std::vector<logic::ClusterRun>& runs);
 
 signals:
@@ -38,10 +38,11 @@ private:
     std::shared_ptr<logic::FATHandler> logic_;
     std::vector<logic::FATEntrySummary> entries_;
     std::vector<logic::ClusterRun> chain_runs_;
-    uint32_t current_start_ = 0;
+    uint32_t current_start_ = 2;
     uint32_t entry_count_ = 0;
 
     PaginationControls* pagination_;
     QTableWidget* table_;
     QBrush chain_color_;
+    int hex_digits_ = 8;
 };

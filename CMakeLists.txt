@@ -90,6 +90,7 @@ if(NTFS_BUILD_GUI)
         gui/widgets/common/hex_view.cpp gui/widgets/common/hex_view.h
         gui/widgets/common/flag_color_delegate.cpp gui/widgets/common/flag_color_delegate.h
         gui/widgets/common/pagination.cpp gui/widgets/common/pagination.h
+        gui/widgets/common/cluster_hex_dialog.cpp gui/widgets/common/cluster_hex_dialog.h
         gui/widgets/boot_sector/boot_sector.cpp gui/widgets/boot_sector/boot_sector.h
         gui/widgets/data_sector/cluster_map.cpp gui/widgets/data_sector/cluster_map.h
         gui/widgets/data_sector/stats_panel.cpp gui/widgets/data_sector/stats_panel.h
@@ -108,6 +109,8 @@ if(NTFS_BUILD_GUI)
         gui/widgets/fat/fat_tab.cpp gui/widgets/fat/fat_tab.h
         gui/widgets/fat/fat_entries_panel.cpp gui/widgets/fat/fat_entries_panel.h
         gui/widgets/fat/fat_chain_panel.cpp gui/widgets/fat/fat_chain_panel.h
+        gui/widgets/fat/fat_chain_view.cpp gui/widgets/fat/fat_chain_view.h
+        gui/widgets/fat/fat_entry_text.h
     )
     qt_add_resources(ntfs_visualizer "assets"
         PREFIX "/"

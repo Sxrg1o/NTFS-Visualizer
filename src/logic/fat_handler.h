@@ -29,6 +29,8 @@ public:
     std::vector<uint8_t> raw_cluster_bytes(uint64_t cluster_number) override;
     uint64_t cluster_byte_offset(uint64_t cluster_number) const override;
 
+    // Size of one FAT entry in bits: 12, 16 or 32
+    uint32_t entry_bits() const;
     // Rows of the FAT table: entry i is the one of cluster first_cluster + i
     std::vector<FATEntrySummary> list_fat_entries(uint32_t first_cluster, uint32_t count);
     // Detail of one entry, with the chain that continues from it

@@ -46,6 +46,42 @@ std::vector<ClusterRun> cluster_runs(const std::vector<uint32_t>& clusters) {
     return runs;
 }
 
+std::string run_str(const ClusterRun& run) {
+    if (run.first == run.last) return std::to_string(run.first);
+    return std::to_string(run.first) + "–" + std::to_string(run.last);
+}
+
+// "14–16 → 20–22 → 26–28"; past MAX_RUNS only the first and last runs are shown
+std::string chain_summary(const std::vector<ClusterRun>& runs) {
+    constexpr size_t MAX_RUNS = 8, HEAD = 5, TAIL = 2;
+    std::string out;
+    for (size_t i = 0; i < runs.size(); i++) {
+        if (runs.size() > MAX_RUNS && i == HEAD) {
+            out += " → … (" + std::to_string(runs.size() - HEAD - TAIL) + " more runs)";
+            i = runs.size() - TAIL - 1;
+            continue;
+        }
+        if (!out.empty()) out += " → ";
+        out += run_str(runs[i]);
+    }
+    return out;
+}
+
+// Why the walk stopped: `last` is the entry of `last_cluster`, the last one of the chain
+std::string chain_end(const FatEntry& last, uint32_t last_cluster) {
+    const std::string at = std::to_string(last_cluster);
+    switch (last.type) {
+    case EOC: return "End of chain";
+    // The walk only stops on a Next entry when it points to a cluster already seen
+    case Next: return "Cycle: " + at + " points back to " + std::to_string(last.raw);
+    case Free: return "Broken: the entry of " + at + " is free (0)";
+    case Bad: return "Broken: " + at + " is marked as bad";
+    case Reserved: return "Broken: " + at + " points to " + std::to_string(last.raw) + ", not a data cluster";
+    case ReadError: return "The FAT could not be read after " + at;
+    }
+    return "";
+}
+
 std::string fat_type_name(FATType type) {
     switch (type) {
     case TYPE_12: return "FAT12";
@@ -197,6 +233,10 @@ uint64_t FATHandler::cluster_byte_offset(uint64_t cluster_number) const {
     return cluster_offset(std::get<FATImage>(context_->metadata), cluster_number);
 }
 
+uint32_t FATHandler::entry_bits() const {
+    return std::get<FATImage>(context_->metadata).type;
+}
+
 /***** FAT *****/
 
 std::vector<FATEntrySummary> FATHandler::list_fat_entries(uint32_t first_cluster, uint32_t count) {
@@ -221,6 +261,11 @@ FATEntryLayout FATHandler::get_fat_entry_layout(uint64_t cluster) {
     layout.chain.n_clusters = chain.clusters.size();
     layout.chain.last = chain.last;
     layout.chain.runs = cluster_runs(chain.clusters);
+    if (!chain.clusters.empty()) {
+        layout.chain.summary = chain_summary(layout.chain.runs);
+        layout.chain.end = chain_end(chain.last, chain.clusters.back());
+        layout.chain.broken = chain.last.type != EOC;
+    }
     return layout;
 }
 
