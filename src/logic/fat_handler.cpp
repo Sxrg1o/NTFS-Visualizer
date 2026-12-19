@@ -12,6 +12,7 @@
 #include "fs_analyzer/utils/error.h"
 #include "fs_analyzer/fat/cluster_proc.h"
 #include "fs_analyzer/fat/boot_proc.h"
+#include "fs_analyzer/fat/dir_proc.h"
 #include "fs_analyzer/utils/encoding.h"
 #include "fs_analyzer/utils/struct_reader.h"
 #include "logic/fat_models.h"
@@ -82,6 +83,19 @@ std::string chain_end(const FatEntry& last, uint32_t last_cluster) {
     return "";
 }
 
+FATChainInfo chain_info(const ClusterChain& chain) {
+    FATChainInfo info;
+    info.n_clusters = chain.clusters.size();
+    info.last = chain.last;
+    info.runs = cluster_runs(chain.clusters);
+    if (!chain.clusters.empty()) {
+        info.summary = chain_summary(info.runs);
+        info.end = chain_end(chain.last, chain.clusters.back());
+        info.broken = chain.last.type != EOC;
+    }
+    return info;
+}
+
 std::string fat_type_name(FATType type) {
     switch (type) {
     case TYPE_12: return "FAT12";
@@ -89,6 +103,109 @@ std::string fat_type_name(FATType type) {
     case TYPE_32: return "FAT32";
     }
     return "FAT";
+}
+
+/***** Directory entries *****/
+
+std::vector<DirItem> read_directory(FileSystemContext& context, uint32_t first_cluster) {
+    return first_cluster == 0 ? read_root_dir(context) : read_dir(context, first_cluster);
+}
+
+std::string dos_datetime_str(uint16_t day, uint16_t time, uint8_t hundredths = 0) {
+    const DosDateTime date = decode_dos_time(day, time);
+    if (date.month == 0 || date.day == 0) return "Not set";
+    char text[64];
+    std::snprintf(text, sizeof(text), "%04d-%02d-%02d %02d:%02d:%02d", date.year, date.month, date.day,
+                  date.hour, date.minute, date.second + hundredths / 100);
+    return text;
+}
+
+std::string attributes_str(uint8_t attributes) {
+    static const FlagNames names = {
+        {FLAG_RDONLY, "Read-only"}, {FLAG_HIDDEN, "Hidden"}, {FLAG_SYSTEM, "System"},
+        {FLAG_VOLABEL, "Volume label"}, {FLAG_DIR, "Directory"}, {FLAG_ARCH, "Archive"},
+    };
+    return flags_str(attributes, 2, names);
+}
+
+DirEntrySummary dir_entry_summary(const DirItem& item, uint32_t index) {
+    const DirEntry& entry = item.normal_entry;
+    DirEntrySummary summary;
+    summary.index = index;
+    summary.name = get_item_name(item);
+    summary.is_volume_label = entry.attributes & FLAG_VOLABEL;
+    summary.is_directory = !summary.is_volume_label && (entry.attributes & FLAG_DIR);
+    summary.is_deleted = is_deleted(item);
+    summary.first_cluster = get_first_cluster(item);
+    summary.size = entry.file_size;
+    summary.modified = dos_datetime_str(entry.write_day, entry.write_time);
+    return summary;
+}
+
+template<typename T>
+void append_bytes(std::vector<uint8_t>& out, const T& entry) {
+    const auto* bytes = reinterpret_cast<const uint8_t*>(&entry);
+    out.insert(out.end(), bytes, bytes + sizeof(T));
+}
+
+std::string lfn_text(const uint8_t* data, size_t size) {
+    const uint16_t first = StructReader::u16(data);
+    if (first == 0x0000 || first == 0xFFFF) return "(padding)";
+    return utils::utf16le_to_utf8(data, size);
+}
+
+std::string lfn_sequence_str(uint8_t sequence) {
+    if (sequence == 0xE5) return "0xE5 (deleted, number lost)";
+    return hex(sequence, 2) + " (part " + std::to_string(sequence & 0x1F) + ((sequence & 0x40) ? ", last)" : ")");
+}
+
+std::vector<BootSectorField> dir_entry_fields(const DirItem& item) {
+    std::vector<BootSectorField> fields;
+    uint32_t base = 0;
+    const size_t n_lfn = item.lfn_entries.size();
+    for (size_t i = 0; i < n_lfn; i++, base += sizeof(LFNEntry)) {
+        const LFNEntry& lfn = item.lfn_entries[i];
+        const auto* raw = reinterpret_cast<const uint8_t*>(&lfn);
+        const std::string prefix = "LFN " + std::to_string(n_lfn - i) + ": ";   // Reversed on disk
+        fields.push_back({prefix + "Sequence", lfn_sequence_str(lfn.alloc_status), base, 1});
+        fields.push_back({prefix + "Characters 1-5", lfn_text(raw + 1, 10), base + 1, 10});
+        fields.push_back({prefix + "Attributes", hex(lfn.attributes, 2) + " (Long name)", base + 11, 1});
+        fields.push_back({prefix + "Checksum", hex(lfn.checksum, 2), base + 13, 1});
+        fields.push_back({prefix + "Characters 6-11", lfn_text(raw + 14, 12), base + 14, 12});
+        fields.push_back({prefix + "Characters 12-13", lfn_text(raw + 28, 4), base + 28, 4});
+    }
+
+    const DirEntry& entry = item.normal_entry;
+    static const FlagNames lowercase = {{LOWER_BASE, "Name"}, {LOWER_EXT, "Extension"}};
+    fields.push_back({"Short Name", get_short_name(entry), base, 11});
+    fields.push_back({"Attributes", attributes_str(entry.attributes), base + 11, 1});
+    fields.push_back({"Lowercase Flags", flags_str(entry.reserved, 2, lowercase), base + 12, 1});
+    fields.push_back({"Created", dos_datetime_str(entry.created_day, entry.created_time_h, entry.created_time_t), base + 13, 5});
+    fields.push_back({"Accessed", dos_datetime_str(entry.access_day, 0).substr(0, 10), base + 18, 2});
+    fields.push_back({"First Cluster (high)", std::to_string(entry.first_cluster_addr_h), base + 20, 2});
+    fields.push_back({"Modified", dos_datetime_str(entry.write_day, entry.write_time), base + 22, 4});
+    fields.push_back({"First Cluster (low)", std::to_string(entry.first_cluster_addr_l) +
+                                             " (cluster " + std::to_string(get_first_cluster(item)) + ")", base + 26, 2});
+    fields.push_back({"File Size", bytes_str(entry.file_size), base + 28, 4});
+    return fields;
+}
+
+FATChainInfo dir_entry_chain(FileSystemContext& context, const DirEntrySummary& entry) {
+    FATChainInfo info;
+    if (entry.first_cluster == 0) {
+        info.end = entry.is_directory ? "Root directory" : "No clusters";
+        return info;
+    }
+    if (entry.is_deleted) {
+        info.end = "Deleted: its chain is no longer in the FAT";
+        return info;
+    }
+    info = chain_info(get_entry_chain(context, entry.first_cluster));
+    if (info.runs.empty()) {
+        info.end = "Broken: " + std::to_string(entry.first_cluster) + " is not a data cluster";
+        info.broken = true;
+    }
+    return info;
 }
 
 } // namespace
@@ -257,15 +374,34 @@ FATEntryLayout FATHandler::get_fat_entry_layout(uint64_t cluster) {
     layout.chain.last = layout.entry;
     if (layout.entry.type == Free || layout.entry.type == Bad) return layout;
 
-    const ClusterChain chain = get_entry_chain(*context_, cluster);
-    layout.chain.n_clusters = chain.clusters.size();
-    layout.chain.last = chain.last;
-    layout.chain.runs = cluster_runs(chain.clusters);
-    if (!chain.clusters.empty()) {
-        layout.chain.summary = chain_summary(layout.chain.runs);
-        layout.chain.end = chain_end(chain.last, chain.clusters.back());
-        layout.chain.broken = chain.last.type != EOC;
-    }
+    layout.chain = chain_info(get_entry_chain(*context_, cluster));
+    return layout;
+}
+
+/***** Directories *****/
+
+std::vector<DirEntrySummary> FATHandler::list_directory(uint32_t first_cluster) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const std::vector<DirItem> items = read_directory(*context_, first_cluster);
+    std::vector<DirEntrySummary> result;
+    result.reserve(items.size());
+    for (uint32_t i = 0; i < items.size(); i++) result.push_back(dir_entry_summary(items[i], i));
+    return result;
+}
+
+DirEntryLayout FATHandler::get_dir_entry_layout(uint32_t dir_cluster, uint32_t index) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    DirEntryLayout layout;
+    const std::vector<DirItem> items = read_directory(*context_, dir_cluster);
+    if (index >= items.size()) return layout;
+
+    const DirItem& item = items[index];
+    layout.summary = dir_entry_summary(item, index);
+    layout.short_name = get_short_name(item.normal_entry);
+    for (const LFNEntry& lfn : item.lfn_entries) append_bytes(layout.raw_bytes, lfn);
+    append_bytes(layout.raw_bytes, item.normal_entry);
+    layout.fields = dir_entry_fields(item);
+    layout.chain = dir_entry_chain(*context_, layout.summary);
     return layout;
 }
 

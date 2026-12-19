@@ -34,6 +34,7 @@ add_library(fs_analyzer STATIC
     src/utils/encoding.cpp
     src/fs_modules/fat/boot_proc.cpp
     src/fs_modules/fat/cluster_proc.cpp
+    src/fs_modules/fat/dir_proc.cpp
     src/fs_modules/fat/fat_proc.cpp
     src/fs_modules/ntfs/attr_proc.cpp
     src/fs_modules/ntfs/boot_proc.cpp

@@ -9,7 +9,6 @@
 
 namespace fat {
 
-std::vector<FatEntry> read_fat_entries(FileSystemContext&, uint64_t, uint64_t);
 // Reserved when the cluster does not exist, ReadError when the FAT cannot be read
 FatEntry read_fat_entry(FileSystemContext&, uint64_t cluster);
 // Entries of the clusters [first, first + count) with a single read

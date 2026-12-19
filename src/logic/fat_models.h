@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "fs_analyzer/fat/fat_structures.h"
+#include "logic/models.h"
 
 namespace logic {
 
@@ -32,6 +33,25 @@ struct FATEntrySummary {
 struct FATEntryLayout {
     uint32_t cluster = 0;
     fat::FatEntry entry;
+    FATChainInfo chain;
+};
+
+struct DirEntrySummary {
+    uint32_t index = 0;
+    std::string name;
+    bool is_directory = false;
+    bool is_volume_label = false;
+    bool is_deleted = false;
+    uint32_t first_cluster = 0;
+    uint32_t size = 0;              // 0 for directories
+    std::string modified;
+};
+
+struct DirEntryLayout {
+    DirEntrySummary summary;
+    std::string short_name;
+    std::vector<uint8_t> raw_bytes;         // LFN entries and 8.3 entry
+    std::vector<BootSectorField> fields;    // relative offsets
     FATChainInfo chain;
 };
 

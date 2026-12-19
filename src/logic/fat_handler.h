@@ -36,6 +36,11 @@ public:
     // Detail of one entry, with the chain that continues from it
     FATEntryLayout get_fat_entry_layout(uint64_t cluster);
 
+    // Contents of the directory that starts at first_cluster
+    std::vector<DirEntrySummary> list_directory(uint32_t first_cluster);
+    // Detail of the entry index of that directory
+    DirEntryLayout get_dir_entry_layout(uint32_t dir_cluster, uint32_t index);
+
 private:
     FATHandler(const std::string& path, bool is_partition) : FsHandler(FSType::FS_FAT, path, is_partition) {}
 

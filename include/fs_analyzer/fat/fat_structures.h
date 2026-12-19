@@ -3,12 +3,7 @@
 #define FAT_STRUCT_END(name) name; _Pragma("pack(pop)")
 
 #include <cstdint>
-#include <memory>
-#include <string>
-#include <unordered_map>
 #include <vector>
-
-#include "fs_analyzer/core/cluster_status.h"
 
 /* Adapted from
  * Carrier - File System Forensic Analysis Chapter 10: FAT Data Structures*/
@@ -88,6 +83,10 @@ constexpr uint8_t FLAG_LFN = 0x0F;
 constexpr uint8_t FLAG_DIR = 0x10;
 constexpr uint8_t FLAG_ARCH = 0x20;
 
+// DirEntry.reserved: parts of the 8.3 name shown in lowercase (Windows NT)
+constexpr uint8_t LOWER_BASE = 0x08;
+constexpr uint8_t LOWER_EXT = 0x10;
+
 FAT_STRUCT_BEGIN(LFNEntry) {
     uint8_t alloc_status;   // Also sequence number (0xe5 unallocated)
     uint16_t file_name1[5];
@@ -141,6 +140,20 @@ typedef enum {
     TYPE_16 = 16,
     TYPE_32 = 32
 } FATType;
+
+struct DirItem {
+    DirEntry normal_entry;
+    std::vector<LFNEntry> lfn_entries;
+};
+
+struct DosDateTime {
+    int year;
+    int month;
+    int day;
+    int hour;
+    int minute;
+    int second;  
+};
 
 struct FATImage {
     BootSector boot_sector_info{};
