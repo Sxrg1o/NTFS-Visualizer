@@ -72,7 +72,7 @@ void MainWindow::openPartition() {
 #endif
     bool ok = false;
     const QString device = QInputDialog::getText(this, tr("Open Partition"),
-        tr("Device path of an NTFS partition (read-only access; may require administrator rights):"),
+        tr("Device path of an NTFS or FAT partition (read-only access; may require administrator rights):"),
         QLineEdit::Normal, example, &ok);
     if (ok && !device.trimmed().isEmpty()) startImageLoad(device.trimmed(), true);
 }
@@ -209,7 +209,9 @@ void MainWindow::loadTheme(const QString& theme) {
 void MainWindow::showAbout() {
     QMessageBox::about(this, tr("About NTFS Visualizer"),
         tr("<h3>NTFS Visualizer %2</h3>"
-           "<p>Read-only, educational viewer of the internal structures of NTFS: "
-           "boot sector, Master File Table, attributes, B-tree indexes and cluster allocation.</p>"
+           "<p>Read-only, educational viewer of the internal structures of file systems.</p>"
+           "<p><b>NTFS</b>: boot sector, Master File Table, attributes, B-tree indexes and cluster allocation.<br>"
+           "<b>FAT12, FAT16 and FAT32</b>: boot sector, File Allocation Table, cluster chains, directories "
+           "and cluster allocation.</p>"
            "<p>Parser written in C++17, interface in Qt %1.</p>").arg(QStringLiteral(QT_VERSION_STR), QApplication::applicationVersion()));
 }

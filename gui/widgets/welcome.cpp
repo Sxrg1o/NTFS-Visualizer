@@ -22,7 +22,7 @@ WelcomeScreen::WelcomeScreen(QWidget* parent) : QWidget(parent) {
     title->setAlignment(Qt::AlignCenter);
     main_layout->addWidget(title);
 
-    auto* subtitle = new QLabel(tr("To start, select File > Open or drag an NTFS image anywhere on this screen"), this);
+    auto* subtitle = new QLabel(tr("To start, select File > Open or drag an NTFS or FAT image anywhere on this screen"), this);
     subtitle->setObjectName("welcomeSubtitle");
     subtitle->setAlignment(Qt::AlignCenter);
     main_layout->addWidget(subtitle);
@@ -54,7 +54,7 @@ WelcomeScreen::WelcomeScreen(QWidget* parent) : QWidget(parent) {
 
     drop_layout->addStretch(1);
     drop_layout->addWidget(icon);
-    drop_layout->addWidget(make_label(tr("Drag your NTFS image here")));
+    drop_layout->addWidget(make_label(tr("Drag your disk image here")));
     drop_layout->addWidget(make_label(tr("or")));
     drop_layout->addWidget(examine);
     drop_layout->addStretch(1);
@@ -68,7 +68,7 @@ WelcomeScreen::WelcomeScreen(QWidget* parent) : QWidget(parent) {
 }
 
 void WelcomeScreen::openFileDialog() {
-    const QString path = QFileDialog::getOpenFileName(this, tr("Select NTFS Image"), QString(),
+    const QString path = QFileDialog::getOpenFileName(this, tr("Select Disk Image"), QString(),
                                                       tr("Disk Images (*.img *.dd *.raw *.bin *.001);;All Files (*)"));
     if (!path.isEmpty()) emit imageSelected(path);
 }

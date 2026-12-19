@@ -75,6 +75,7 @@ jobs:
           mkdir dist
           mv NTFS_Visualizer-*.AppImage "dist/NTFS-Visualizer-$VERSION-linux-x86_64.AppImage"
           cp build/ntfs_inspect "dist/ntfs_inspect-$VERSION-linux-x86_64"
+          cp build/fat_inspect "dist/fat_inspect-$VERSION-linux-x86_64"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -119,9 +120,9 @@ jobs:
           version="${TAG#v}"
           dir="NTFS-Visualizer-$version-windows-x64"
           mkdir -p "$dir"
-          cp build/ntfs_visualizer.exe build/ntfs_inspect.exe README.md "$dir/"
+          cp build/ntfs_visualizer.exe build/ntfs_inspect.exe build/fat_inspect.exe README.md "$dir/"
           cp gui/assets/fonts/OFL.txt "$dir/OFL-IBM-Plex.txt"
-          # Qt DLLs, plugins and the MinGW runtime (also used by ntfs_inspect.exe)
+          # Qt DLLs, plugins and the MinGW runtime (also used by the inspectors)
           windeployqt --release --compiler-runtime --no-translations "$dir/ntfs_visualizer.exe"
           mkdir dist
           7z a "dist/$dir.zip" "$dir" > /dev/null

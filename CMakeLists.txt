@@ -12,7 +12,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 option(NTFS_BUILD_GUI "Build the Qt graphical interface" ON)
-option(NTFS_BUILD_TOOLS "Build the command line inspector" ON)
+option(NTFS_BUILD_TOOLS "Build the command line inspectors" ON)
 option(NTFS_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer (GCC/Clang)" OFF)
 
 if(MSVC)
@@ -48,11 +48,11 @@ add_library(fs_analyzer STATIC
     src/logic/fat_handler.cpp
 )
 target_include_directories(fs_analyzer PUBLIC include src)
-# Version shown by the GUI (About) and the inspector (--version)
+# Version shown by the GUI (About) and the inspectors (--version)
 target_compile_definitions(fs_analyzer PUBLIC NTFS_VISUALIZER_VERSION="${PROJECT_VERSION}")
 
 # ---------------------------------------------------------------------------
-# Command line inspector
+# Command line inspectors
 # ---------------------------------------------------------------------------
 if(NTFS_BUILD_TOOLS)
     add_executable(ntfs_inspect tools/ntfs_inspect.cpp)

@@ -1,0 +1,67 @@
+# Compiles every push to main on Linux and Windows, with the same compilers and Qt
+# version as the Release workflow, to find build errors before tagging a version.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  QT_VERSION: '6.8.3'
+
+jobs:
+  linux:
+    name: Linux
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          cache: true
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+
+  windows:
+    name: Windows
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: win64_mingw
+          tools: 'tools_mingw1310,qt.tools.win64_mingw1310 tools_ninja'
+          cache: true
+
+      # Qt's MinGW and Ninja first in PATH, as in the Release workflow
+      - name: Set up toolchain
+        run: |
+          tools="$(cygpath -u "$IQTA_TOOLS")"
+          echo "$(cygpath -w "$tools/mingw1310_64/bin")" >> "$GITHUB_PATH"
+          echo "$(cygpath -w "$tools/Ninja")" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++
+          cmake --build build
