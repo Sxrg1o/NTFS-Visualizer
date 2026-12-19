@@ -8,8 +8,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "fs_analyzer/core/cluster_status.h"
-
 namespace ntfs {
 
 /* Adapted from

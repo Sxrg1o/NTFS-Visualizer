@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "fs_analyzer/ntfs/ntfs_structures.h"
-#include "logic/models.h"
 
 namespace logic {
 

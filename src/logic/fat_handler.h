@@ -2,9 +2,7 @@
 
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "fs_analyzer/core/context.h"

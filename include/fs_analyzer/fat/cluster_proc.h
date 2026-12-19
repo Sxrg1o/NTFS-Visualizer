@@ -4,6 +4,7 @@
 
 #include <vector>
 
+#include "fs_analyzer/core/cluster_status.h"
 #include "fs_analyzer/core/context.h"
 #include "fs_analyzer/fat/fat_structures.h"
 

@@ -4,7 +4,6 @@
 #include <QMainWindow>
 
 #include <memory>
-#include <string>
 
 namespace logic { class FsHandler; }
 namespace platform { class DeviceGrant; }

@@ -1,16 +1,14 @@
 #include "fs_analyzer/core/read.h"
 
-#include <algorithm>
-#include <vector>
-
 #ifdef _WIN32
+    #include <algorithm>
+    #include <vector>
     #include <windows.h>
     #include <winioctl.h>
 #else
     #include <cerrno>
     #include <cstring>
     #include <fcntl.h>
-    #include <sys/stat.h>
     #include <unistd.h>
 #endif
 

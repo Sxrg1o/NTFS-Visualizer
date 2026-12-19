@@ -5,7 +5,6 @@
 #include <set>
 
 #include "fs_analyzer/ntfs/attr_proc.h"
-#include "fs_analyzer/ntfs/boot_proc.h"
 #include "fs_analyzer/ntfs/entry_proc.h"
 #include "fs_analyzer/utils/encoding.h"
 #include "fs_analyzer/utils/struct_reader.h"
