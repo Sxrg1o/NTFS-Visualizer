@@ -10,6 +10,7 @@
 #include "widgets/data_sector/data_area.h"
 #include "widgets/mft_sector/mft_tab.h"
 
+#include "widgets/dir_tab/dir_tab.h"
 #include "widgets/fat/fat_tab.h"
 
 #include "logic/fat_handler.h"
@@ -64,7 +65,7 @@ void Tabs::addFileSystemTabs(const std::shared_ptr<logic::FsHandler>& handler) {
     case FSType::FS_FAT: {
         auto fat = std::static_pointer_cast<logic::FATHandler>(handler);
         tab_widget_->addTab(new FATTab(fat), tr("FAT"));
-        //tab_widget_->addTab(new DirTab(fat), tr("FAT"));
+        tab_widget_->addTab(new DirTab(fat), tr("Directories"));
         break;
     }
     case FSType::FS_UNKNOWN:

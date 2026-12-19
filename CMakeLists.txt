@@ -114,6 +114,9 @@ if(NTFS_BUILD_GUI)
         gui/widgets/fat/fat_chain_panel.cpp gui/widgets/fat/fat_chain_panel.h
         gui/widgets/fat/fat_chain_view.cpp gui/widgets/fat/fat_chain_view.h
         gui/widgets/fat/fat_entry_text.h
+        gui/widgets/dir_tab/dir_tab.cpp gui/widgets/dir_tab/dir_tab.h
+        gui/widgets/dir_tab/dir_tree_panel.cpp gui/widgets/dir_tab/dir_tree_panel.h
+        gui/widgets/dir_tab/dir_entry_panel.cpp gui/widgets/dir_tab/dir_entry_panel.h
     )
     qt_add_resources(ntfs_visualizer "assets"
         PREFIX "/"

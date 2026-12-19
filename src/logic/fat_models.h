@@ -47,11 +47,19 @@ struct DirEntrySummary {
     std::string modified;
 };
 
+// 32 bytes of a directory: an LFN entry or the 8.3 one
+struct DirSlot {
+    std::string name;                       // "LFN 2", "8.3"
+    std::string text;                       // Its part of the file name
+    std::vector<uint8_t> raw_bytes;
+    std::vector<BootSectorField> fields;    // relative offsets
+};
+
 struct DirEntryLayout {
     DirEntrySummary summary;
     std::string short_name;
-    std::vector<uint8_t> raw_bytes;         // LFN entries and 8.3 entry
-    std::vector<BootSectorField> fields;    // relative offsets
+    std::vector<DirSlot> disk_slots;     // In disk order: the 8.3 entry is the last one
+    DirSlot all;                    // Every slot together
     FATChainInfo chain;
 };
 

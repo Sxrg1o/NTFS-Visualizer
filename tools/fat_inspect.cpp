@@ -119,7 +119,7 @@ int cmd_entry(FATHandler& fat, const std::string& path) {
     if (!entry) return not_found(path);
     std::cout << "Name:     " << entry->summary.name << (entry->summary.is_deleted ? " (deleted)" : "") << "\n";
     print_chain(entry->chain);
-    for (const logic::BootSectorField& field : entry->fields) {
+    for (const logic::BootSectorField& field : entry->all.fields) {
         std::cout << "  " << field.offset << "+" << field.size << "\t" << field.description << ": " << field.value << "\n";
     }
     return 0;

@@ -1,5 +1,6 @@
 #include "widgets/fat/fat_chain_view.h"
 
+#include <QMetaMethod>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -287,15 +288,18 @@ int FATChainView::itemAt(const QPoint& pos) const {
 }
 
 QString FATChainView::tooltipFor(const Item& item) const {
+    const bool has_click = isSignalConnected(QMetaMethod::fromSignal(&FATChainView::clusterClicked));
     switch (item.kind) {
     case Kind::Cluster: {
         const logic::ClusterRun& run = chain_->runs[item.run];
-        return tr("Cluster %1\nRun %2 – %3 (%4 clusters)\nClick: find it in the table\nDouble-click: raw bytes")
-            .arg(item.cluster).arg(run.first).arg(run.last).arg(fmt::groupDigits(run.last - run.first + 1));
+        return tr("Cluster %1\nRun %2 – %3 (%4 clusters)\n%5Double-click: raw bytes")
+            .arg(item.cluster).arg(run.first).arg(run.last).arg(fmt::groupDigits(run.last - run.first + 1))
+            .arg(has_click ? tr("Click: find it in the table\n") : QString());
     }
     case Kind::Hidden:
-        return tr("%1 clusters not drawn: %2 – %3\nClick: find %2 in the table\nDouble-click: raw bytes of %2")
-            .arg(fmt::groupDigits(item.count)).arg(item.cluster).arg(item.cluster + item.count - 1);
+        return tr("%1 clusters not drawn: %2 – %3\n%4Double-click: raw bytes of %2")
+            .arg(fmt::groupDigits(item.count)).arg(item.cluster).arg(item.cluster + item.count - 1)
+            .arg(has_click ? tr("Click: find %1 in the table\n").arg(item.cluster) : QString());
     case Kind::More:
         return tr("Only the first %1 runs are drawn").arg(MAX_RUNS);
     case Kind::End:

@@ -159,35 +159,61 @@ std::string lfn_sequence_str(uint8_t sequence) {
     return hex(sequence, 2) + " (part " + std::to_string(sequence & 0x1F) + ((sequence & 0x40) ? ", last)" : ")");
 }
 
-std::vector<BootSectorField> dir_entry_fields(const DirItem& item) {
-    std::vector<BootSectorField> fields;
-    uint32_t base = 0;
-    const size_t n_lfn = item.lfn_entries.size();
-    for (size_t i = 0; i < n_lfn; i++, base += sizeof(LFNEntry)) {
-        const LFNEntry& lfn = item.lfn_entries[i];
-        const auto* raw = reinterpret_cast<const uint8_t*>(&lfn);
-        const std::string prefix = "LFN " + std::to_string(n_lfn - i) + ": ";   // Reversed on disk
-        fields.push_back({prefix + "Sequence", lfn_sequence_str(lfn.alloc_status), base, 1});
-        fields.push_back({prefix + "Characters 1-5", lfn_text(raw + 1, 10), base + 1, 10});
-        fields.push_back({prefix + "Attributes", hex(lfn.attributes, 2) + " (Long name)", base + 11, 1});
-        fields.push_back({prefix + "Checksum", hex(lfn.checksum, 2), base + 13, 1});
-        fields.push_back({prefix + "Characters 6-11", lfn_text(raw + 14, 12), base + 14, 12});
-        fields.push_back({prefix + "Characters 12-13", lfn_text(raw + 28, 4), base + 28, 4});
-    }
+DirSlot lfn_slot(const LFNEntry& lfn, size_t number) {
+    DirSlot slot;
+    append_bytes(slot.raw_bytes, lfn);
+    const uint8_t* raw = slot.raw_bytes.data();
+    std::vector<uint8_t> text(raw + 1, raw + 11);
+    text.insert(text.end(), raw + 14, raw + 26);
+    text.insert(text.end(), raw + 28, raw + 32);
 
-    const DirEntry& entry = item.normal_entry;
+    slot.name = "LFN " + std::to_string(number);
+    slot.text = lfn_text(text.data(), text.size());
+    slot.fields = {
+        {"Sequence", lfn_sequence_str(lfn.alloc_status), 0, 1},
+        {"Characters 1-5", lfn_text(raw + 1, 10), 1, 10},
+        {"Attributes", hex(lfn.attributes, 2) + " (Long name)", 11, 1},
+        {"Checksum", hex(lfn.checksum, 2), 13, 1},
+        {"Characters 6-11", lfn_text(raw + 14, 12), 14, 12},
+        {"Characters 12-13", lfn_text(raw + 28, 4), 28, 4},
+    };
+    return slot;
+}
+
+DirSlot short_slot(const DirItem& item) {
     static const FlagNames lowercase = {{LOWER_BASE, "Name"}, {LOWER_EXT, "Extension"}};
-    fields.push_back({"Short Name", get_short_name(entry), base, 11});
-    fields.push_back({"Attributes", attributes_str(entry.attributes), base + 11, 1});
-    fields.push_back({"Lowercase Flags", flags_str(entry.reserved, 2, lowercase), base + 12, 1});
-    fields.push_back({"Created", dos_datetime_str(entry.created_day, entry.created_time_h, entry.created_time_t), base + 13, 5});
-    fields.push_back({"Accessed", dos_datetime_str(entry.access_day, 0).substr(0, 10), base + 18, 2});
-    fields.push_back({"First Cluster (high)", std::to_string(entry.first_cluster_addr_h), base + 20, 2});
-    fields.push_back({"Modified", dos_datetime_str(entry.write_day, entry.write_time), base + 22, 4});
-    fields.push_back({"First Cluster (low)", std::to_string(entry.first_cluster_addr_l) +
-                                             " (cluster " + std::to_string(get_first_cluster(item)) + ")", base + 26, 2});
-    fields.push_back({"File Size", bytes_str(entry.file_size), base + 28, 4});
-    return fields;
+    const DirEntry& entry = item.normal_entry;
+    DirSlot slot;
+    append_bytes(slot.raw_bytes, entry);
+    slot.name = "8.3";
+    slot.text = get_short_name(entry);
+    slot.fields = {
+        {"Short Name", slot.text, 0, 11},
+        {"Attributes", attributes_str(entry.attributes), 11, 1},
+        {"Lowercase Flags", flags_str(entry.reserved, 2, lowercase), 12, 1},
+        {"Created", dos_datetime_str(entry.created_day, entry.created_time_h, entry.created_time_t), 13, 5},
+        {"Accessed", dos_datetime_str(entry.access_day, 0).substr(0, 10), 18, 2},
+        {"First Cluster (high)", std::to_string(entry.first_cluster_addr_h), 20, 2},
+        {"Modified", dos_datetime_str(entry.write_day, entry.write_time), 22, 4},
+        {"First Cluster (low)", std::to_string(entry.first_cluster_addr_l) +
+                                " (cluster " + std::to_string(get_first_cluster(item)) + ")", 26, 2},
+        {"File Size", bytes_str(entry.file_size), 28, 4},
+    };
+    return slot;
+}
+
+DirSlot join_slots(const std::vector<DirSlot>& slots) {
+    DirSlot all;
+    for (const DirSlot& slot : slots) {
+        const auto base = static_cast<uint32_t>(all.raw_bytes.size());
+        for (BootSectorField field : slot.fields) {
+            field.description = slot.name + ": " + field.description;
+            field.offset += base;
+            all.fields.push_back(field);
+        }
+        all.raw_bytes.insert(all.raw_bytes.end(), slot.raw_bytes.begin(), slot.raw_bytes.end());
+    }
+    return all;
 }
 
 FATChainInfo dir_entry_chain(FileSystemContext& context, const DirEntrySummary& entry) {
@@ -398,9 +424,10 @@ DirEntryLayout FATHandler::get_dir_entry_layout(uint32_t dir_cluster, uint32_t i
     const DirItem& item = items[index];
     layout.summary = dir_entry_summary(item, index);
     layout.short_name = get_short_name(item.normal_entry);
-    for (const LFNEntry& lfn : item.lfn_entries) append_bytes(layout.raw_bytes, lfn);
-    append_bytes(layout.raw_bytes, item.normal_entry);
-    layout.fields = dir_entry_fields(item);
+    const size_t n_lfn = item.lfn_entries.size();
+    for (size_t i = 0; i < n_lfn; i++) layout.disk_slots.push_back(lfn_slot(item.lfn_entries[i], n_lfn - i));
+    layout.disk_slots.push_back(short_slot(item));
+    layout.all = join_slots(layout.disk_slots);
     layout.chain = dir_entry_chain(*context_, layout.summary);
     return layout;
 }
