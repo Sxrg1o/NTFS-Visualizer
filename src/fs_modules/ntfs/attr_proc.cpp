@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 
 #include "fs_analyzer/ntfs/entry_proc.h"
+#include "fs_analyzer/ntfs/ntfs_structures.h"
 #include "fs_analyzer/utils/encoding.h"
 #include "fs_analyzer/utils/struct_reader.h"
 
@@ -323,6 +325,24 @@ std::vector<LocatedAttr> collect_all_attributes(FileSystemContext& context, MFTE
         return a.attr.header.type < b.attr.header.type;
     });
     return result;
+}
+
+/***** Security Descriptor *****/
+
+std::optional<SecurityDescriptor> parse_security_descriptor(const std::vector<uint8_t>& bytes) {
+
+}
+
+std::optional<SecurityDescriptor> get_security_descriptor(FileSystemContext& context, MFTEntry& entry) {
+    auto& image_meta = std::get<NTFSImage>(context.metadata);
+    MFTAttr* stdinf_attr = find_attribute(entry, ATTR_STDINF);
+    DataAttr data = read_data_attribute(context, entry, *stdinf_attr);
+    StandardInfoAttr stdinf;
+    StructReader::from_bytes_flexible(stdinf, data.resident_data);
+    // If 0 or  not found, its in 0x50 (TODO)
+    if (auto it = image_meta.security_tree.find(stdinf.security_id); it != image_meta.security_tree.end()) {
+        ntfs::SDSEntryHead& entry = it->second;
+    }
 }
 
 /*****  Names  *****/

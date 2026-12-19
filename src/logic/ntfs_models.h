@@ -92,6 +92,35 @@ struct MFTEntryLayout {
     uint64_t free_space_size = 0;
 };
 
+struct AccountDetail {
+    std::string sid;                // "S-1-5-18" may be emtpy
+    std::string name;
+};
+
+struct AceDetail {
+    std::string type;               // "Allow", "Deny"...
+    AccountDetail account;
+    std::string access;             // Summary: "Read & execute", "Special"...
+    std::string rights;             // Every bit of the mask
+    std::string flags;              // Inheritance and audit
+};
+
+struct AclDetail {
+    bool present = false;
+    std::string note;               // What a missing or empty list means
+    std::vector<AceDetail> entries; // In disk order
+};
+
+struct SecurityDetail {
+    uint32_t security_id = 0;       // 0 if not $Secure
+    std::string source;             // Where the descriptor is stored
+    std::string control;
+    AccountDetail owner;
+    AccountDetail group;
+    AclDetail dacl;                 // Who can access
+    AclDetail sacl;                 // What is audited, and the integrity label
+};
+
 struct IndexTreeDisplayNode {
     std::string type_name;          // ROOT, NODE, ENTRY
     std::string display_text;

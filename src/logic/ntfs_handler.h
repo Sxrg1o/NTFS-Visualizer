@@ -42,6 +42,8 @@ public:
                                              uint64_t offset, uint64_t size);
     std::optional<MFTEntryLayout> mft_entry_layout(uint64_t entry_number);
     std::unique_ptr<IndexTreeDisplayNode> index_tree(uint64_t entry_number, const std::string& name);
+    // Owner and permissions of a file
+    std::optional<SecurityDetail> security_detail(uint64_t entry_number);
 
 private:
     NtfsHandler(const std::string& path, bool is_partition) : FsHandler(FSType::FS_NTFS, path, is_partition) {}

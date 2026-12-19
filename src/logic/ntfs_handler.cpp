@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <functional>
+#include <unordered_map>
 
 #include "fs_analyzer/core/dispatcher.h"
 #include "fs_analyzer/utils/error.h"
@@ -111,6 +112,151 @@ AttributeSummary make_attribute_summary(FileSystemContext& context, const Locate
                                                 : attr.content.resident_attr.size;
     summary.mft_entry = located.entry_number;
     return summary;
+}
+
+/***** Security descriptor helpers *****/
+
+constexpr uint8_t ACE_MANDATORY_LABEL = 0x11;
+
+std::string ace_type_str(uint8_t type) {
+    switch (type) {
+        case 0x00: return "Allow";
+        case 0x01: return "Deny";
+        case 0x02: return "Audit";
+        case 0x03: return "Alarm";
+        case 0x05: return "Allow (object)";
+        case 0x06: return "Deny (object)";
+        case 0x07: return "Audit (object)";
+        case 0x09: return "Allow (conditional)";
+        case 0x0A: return "Deny (conditional)";
+        case 0x0D: return "Audit (conditional)";
+        case ACE_MANDATORY_LABEL: return "Integrity label";
+        case 0x12: return "Resource attribute";
+        case 0x13: return "Central policy";
+        default: return "Unknown (" + hex(type, 2) + ")";
+    }
+}
+
+std::string ace_flags_str(uint8_t flags) {
+    static const FlagNames names = {
+        {0x01, "Files"}, {0x02, "Subfolders"}, {0x04, "One level only"}, {0x08, "Inherit only"},
+        {0x10, "Inherited"}, {0x40, "Audit success"}, {0x80, "Audit failure"},
+    };
+    return flags_str(flags, 2, names);
+}
+
+std::string control_str(uint16_t control) {
+    static const FlagNames names = {
+        {0x0001, "Owner defaulted"}, {0x0002, "Group defaulted"}, {0x0004, "DACL present"},
+        {0x0008, "DACL defaulted"}, {0x0010, "SACL present"}, {0x0020, "SACL defaulted"},
+        {0x0100, "DACL inherit required"}, {0x0200, "SACL inherit required"},
+        {0x0400, "DACL auto-inherited"}, {0x0800, "SACL auto-inherited"},
+        {0x1000, "DACL protected"}, {0x2000, "SACL protected"},
+        {0x4000, "RM control valid"}, {0x8000, "Self-relative"},
+    };
+    return flags_str(control, 4, names);
+}
+
+std::string access_str(uint32_t mask) {
+    switch (mask) {
+        case 0x001F01FF: case 0x10000000: return "Full control";
+        case 0x001301BF: case 0xE0010000: return "Modify";
+        case 0x001200A9: case 0xA0000000: return "Read & execute";
+        case 0x0012019F: return "Read & write";
+        case 0x00120089: case 0x80000000: return "Read";
+        case 0x00120116: case 0x40000000: return "Write";
+        case 0: return "None";
+        default: return "Special";
+    }
+}
+
+// Some bits mean something else in a directory
+std::string rights_str(uint32_t mask, bool is_directory) {
+    const FlagNames names = {
+        {0x00000001, is_directory ? "List folder" : "Read data"},
+        {0x00000002, is_directory ? "Create files" : "Write data"},
+        {0x00000004, is_directory ? "Create folders" : "Append data"},
+        {0x00000008, "Read extended attributes"}, {0x00000010, "Write extended attributes"},
+        {0x00000020, is_directory ? "Traverse" : "Execute"},
+        {0x00000040, "Delete children"}, {0x00000080, "Read attributes"}, {0x00000100, "Write attributes"},
+        {0x00010000, "Delete"}, {0x00020000, "Read permissions"}, {0x00040000, "Change permissions"},
+        {0x00080000, "Take ownership"}, {0x00100000, "Synchronize"}, {0x01000000, "Access SACL"},
+        {0x10000000, "Generic all"}, {0x20000000, "Generic execute"},
+        {0x40000000, "Generic write"}, {0x80000000, "Generic read"},
+    };
+    return flags_str(mask, 8, names);
+}
+
+std::string label_policy_str(uint32_t mask) {
+    static const FlagNames names = {{0x1, "No write up"}, {0x2, "No read up"}, {0x4, "No execute up"}};
+    return flags_str(mask, 8, names);
+}
+
+std::string sid_str(const Sid& sid) {
+    std::string text = "S-" + std::to_string(sid.revision) + "-" +
+                       (sid.authority >> 32 ? hex(sid.authority, 12) : std::to_string(sid.authority));
+    for (uint32_t sub_authority : sid.sub_authorities) text += "-" + std::to_string(sub_authority);
+    return text;
+}
+
+std::string sid_name(const std::string& sid) {
+    static const std::unordered_map<std::string, std::string> names = {
+        {"S-1-0-0", "Nobody"}, {"S-1-1-0", "Everyone"}, {"S-1-2-0", "Local"},
+        {"S-1-3-0", "Creator owner"}, {"S-1-3-1", "Creator group"}, {"S-1-3-4", "Owner rights"},
+        {"S-1-5-2", "Network"}, {"S-1-5-4", "Interactive"}, {"S-1-5-6", "Service"},
+        {"S-1-5-7", "Anonymous"}, {"S-1-5-11", "Authenticated users"}, {"S-1-5-18", "SYSTEM"},
+        {"S-1-5-19", "Local service"}, {"S-1-5-20", "Network service"},
+        {"S-1-5-32-544", "Administrators"}, {"S-1-5-32-545", "Users"}, {"S-1-5-32-546", "Guests"},
+        {"S-1-5-32-547", "Power users"}, {"S-1-5-32-551", "Backup operators"},
+        {"S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464", "TrustedInstaller"},
+        {"S-1-15-2-1", "All application packages"}, {"S-1-15-2-2", "All restricted application packages"},
+        {"S-1-16-0", "Untrusted integrity"}, {"S-1-16-4096", "Low integrity"},
+        {"S-1-16-8192", "Medium integrity"}, {"S-1-16-12288", "High integrity"},
+        {"S-1-16-16384", "System integrity"},
+    };
+    if (const auto it = names.find(sid); it != names.end()) return it->second;
+
+    // S-1-5-21-<computer or domain>-<RID>: the name of a user is not stored in the volume
+    if (sid.rfind("S-1-5-21-", 0) == 0) {
+        const std::string rid = sid.substr(sid.rfind('-') + 1);
+        if (rid == "500") return "Administrator";
+        if (rid == "501") return "Guest";
+        return "User or group " + rid;
+    }
+    return "";
+}
+
+AccountDetail account(const Sid& sid) {
+    const std::string text = sid_str(sid);
+    return {text, sid_name(text)};
+}
+
+AclDetail describe_acl(const std::vector<Ace>& acl, bool is_directory) {
+    AclDetail detail;
+    detail.present = true;
+    for (const Ace& ace : acl) {
+        const bool is_label = ace.type == ACE_MANDATORY_LABEL;
+        detail.entries.push_back({ace_type_str(ace.type), account(ace.sid),
+                                  is_label ? "Policy" : access_str(ace.mask),
+                                  is_label ? label_policy_str(ace.mask) : rights_str(ace.mask, is_directory),
+                                  ace_flags_str(ace.flags)});
+    }
+    return detail;
+}
+
+SecurityDetail describe_security(const SecurityDescriptor& descriptor, bool is_directory) {
+    SecurityDetail detail;
+    detail.control = control_str(descriptor.control);
+    if (descriptor.owner) detail.owner = account(*descriptor.owner);
+    if (descriptor.group) detail.group = account(*descriptor.group);
+
+    if (descriptor.dacl) detail.dacl = describe_acl(*descriptor.dacl, is_directory);
+    if (!detail.dacl.present) detail.dacl.note = "No DACL: everyone has full access";
+    else if (detail.dacl.entries.empty()) detail.dacl.note = "Empty DACL: nobody has access";
+
+    if (descriptor.sacl) detail.sacl = describe_acl(*descriptor.sacl, is_directory);
+    if (detail.sacl.entries.empty()) detail.sacl.note = "Nothing is audited";
+    return detail;
 }
 
 } // namespace
@@ -458,6 +604,32 @@ std::optional<MFTEntryLayout> NtfsHandler::mft_entry_layout(uint64_t entry_numbe
     }
     layout.end_marker_offset = end;
     return layout;
+}
+
+/***** Security *****/
+
+std::optional<SecurityDetail> NtfsHandler::security_detail(uint64_t entry_number) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    MFTEntry entry = read_mft_entry(*context_, entry_number);
+    if (!entry.valid) return std::nullopt;
+
+    const auto descriptor = get_security_descriptor(*context_, entry);
+    if (!descriptor) return std::nullopt;
+    SecurityDetail detail = describe_security(*descriptor, entry.header.flags & MFT_DIR);
+
+    if (const MFTAttr* attr = find_attribute(entry, ATTR_STDINF)) {
+        StandardInfoAttr stdinf{};
+        StructReader::from_bytes_flexible(stdinf, read_data_attribute(*context_, entry, *attr).resident_data);
+        detail.security_id = stdinf.security_id;
+    }
+    const auto& index = std::get<NTFSImage>(context_->metadata).security_tree;
+    const auto it = index.find(detail.security_id);
+    if (detail.security_id != 0 && it != index.end()) {
+        detail.source = "$Secure:$SDS, byte " + group_digits(it->second.offset) + " (" + bytes_str(it->second.size) + ")";
+    } else {
+        detail.source = "$SECURITY_DESCRIPTOR attribute of the file";
+    }
+    return detail;
 }
 
 /***** Indexes *****/

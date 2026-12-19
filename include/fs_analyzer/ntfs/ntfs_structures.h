@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #define NTFS_STRUCT_BEGIN(name) _Pragma("pack(push, 1)") typedef struct
 #define NTFS_STRUCT_END(name) name; _Pragma("pack(pop)")
 
@@ -353,6 +354,36 @@ NTFS_STRUCT_BEGIN(SDHKey) {
     uint32_t sec_id;
 } NTFS_STRUCT_END(SDHKey)
 
+NTFS_STRUCT_BEGIN(SecurityDescHead) {
+    uint8_t revision;
+    uint8_t padding;
+    uint16_t control;
+    uint32_t owner_offset;
+    uint32_t group_offset;
+    uint32_t sacl_offset;
+    uint32_t dacl_offset;
+} NTFS_STRUCT_END(SecurityDescHead)
+
+NTFS_STRUCT_BEGIN(ACLHead) {
+    uint8_t revision;
+    uint8_t padding;
+    uint16_t size;      // Header included
+    uint16_t ace_count;
+    uint16_t padding2;
+} NTFS_STRUCT_END(ACLHead)
+
+NTFS_STRUCT_BEGIN(ACEHead) {
+    uint8_t type;
+    uint8_t flags;
+    uint16_t size;      // Header included
+} NTFS_STRUCT_END(ACEHead)
+
+NTFS_STRUCT_BEGIN(SIDHead) {
+    uint8_t revision;
+    uint8_t sub_authority_count;
+    uint8_t authority[6];           // Big-endian
+} NTFS_STRUCT_END(SIDHead)
+
 /**** Complete data structures for NTFS ****/
 
 struct MFTAttr {
@@ -431,6 +462,25 @@ struct IdxRoot {
     bool found = false;
 };
 
+struct Sid { 
+    uint8_t revision = 0; 
+    uint64_t authority = 0; 
+    std::vector<uint32_t> sub_authorities; 
+};
+
+struct Ace { 
+    uint8_t type = 0; 
+    uint8_t flags = 0; 
+    uint32_t mask = 0; 
+    Sid sid; 
+};
+
+struct SecurityDescriptor {
+    uint16_t control = 0;
+    std::optional<Sid> owner, group;
+    std::optional<std::vector<Ace>> sacl, dacl;
+};
+
 struct NTFSImage {
     BootSector boot_sector_info{};
     uint32_t entry_size = 0;
@@ -446,6 +496,8 @@ struct NTFSImage {
     DataAttr mft_data;              // $MFT:$DATA (the MFT may be fragmented)
     DataAttr mft_bitmap;            // $MFT:$BITMAP (allocated entries)
     DataAttr volume_bitmap;         // $Bitmap:$DATA (allocated clusters)
+    std::unordered_map<uint32_t, SDSEntryHead> security_tree;
+    DataAttr security_descriptors;  // $Secure:$DATA:$SDS (all security descriptors)
     std::vector<DataRun> bad_cluster_runs; // $BadClus:$Bad non-sparse runs
 };
 

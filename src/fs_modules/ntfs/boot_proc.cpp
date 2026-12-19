@@ -4,8 +4,11 @@
 #include <cstring>
 #include <iostream>
 
+#include "fs_analyzer/core/context.h"
 #include "fs_analyzer/ntfs/attr_proc.h"
 #include "fs_analyzer/ntfs/entry_proc.h"
+#include "fs_analyzer/ntfs/idx_proc.h"
+#include "fs_analyzer/ntfs/ntfs_structures.h"
 #include "fs_analyzer/utils/bits.h"
 #include "fs_analyzer/utils/encoding.h"
 #include "fs_analyzer/utils/error.h"
@@ -220,12 +223,32 @@ static void load_cluster_maps(FileSystemContext& context) {
     }
 }
 
+static void collect_security_index(const IdxNode& node, std::unordered_map<uint32_t, SDSEntryHead>& index) {
+    for (const IdxEntry& entry : node.entries) {
+        SDSEntryHead location;
+        if (StructReader::from_bytes(location, entry.data)) index[location.sec_id] = location;
+        if (entry.child) collect_security_index(*entry.child, index);
+    }
+}
+
+static void load_secure(FileSystemContext& context) {
+    auto& image_meta = std::get<NTFSImage>(context.metadata);
+
+    MFTEntry secure_entry = read_mft_entry(context, MDF_SECURE);
+    image_meta.security_descriptors = read_full_data_attribute(context, secure_entry, ATTR_DATA, "$SDS");
+
+    image_meta.security_tree.clear();
+    const IdxRoot sii = get_index(context, MDF_SECURE, "$SII");
+    if (sii.found) collect_security_index(sii.node, image_meta.security_tree);
+}
+
 bool initialize(FileSystemContext& context, std::string* error) {
     if (!read_boot_sector(context, error)) return false;
     if (!load_mft(context, error)) return false;
     get_volume_info(context);
     get_attr_def_info(context);
     load_cluster_maps(context);
+    load_secure(context);
     return true;
 }
 
