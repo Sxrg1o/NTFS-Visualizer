@@ -6,7 +6,7 @@ JOBS ?= $(shell nproc 2>/dev/null || echo 4)
 IMAGE ?=
 PREFIX ?= $(HOME)/.local
 
-.PHONY: all build configure run inspect install uninstall test-images check clean help
+.PHONY: all build configure run inspect install uninstall test-images fat-test-images check check-ntfs check-fat clean help
 
 all: build run
 
@@ -35,10 +35,20 @@ SCENARIOS ?= all
 test-images:
 	tests/make_test_images.sh $(SCENARIOS)
 
-# Compare the parser with the manifests and The Sleuth Kit: make check [IMAGES="x.img"]
+fat-test-images:
+	tests/make_fat_images.py
+
+# Compare the parsers with the expected values and The Sleuth Kit:
+# make check, make check-ntfs [IMAGES="x.img"], make check-fat [FAT_IMAGES="x.img"]
 IMAGES ?= $(wildcard tests/images/*.img)
-check: build
+FAT_IMAGES ?= $(wildcard tests/images/fat/*.img)
+check: check-ntfs check-fat
+
+check-ntfs: build
 	tests/check_image.sh --inspect $(BUILD_DIR)/ntfs_inspect $(IMAGES)
+
+check-fat: build
+	tests/check_fat_image.py --inspect $(BUILD_DIR)/fat_inspect $(FAT_IMAGES)
 
 clean:
 	rm -rf $(BUILD_DIR)
@@ -53,7 +63,8 @@ help:
 	@echo "  inspect    - Run the CLI inspector: make inspect IMAGE=disk.img ARGS=\"info\"."
 	@echo "  install    - Build and install in PREFIX (default ~/.local), with a menu entry for app launchers."
 	@echo "  uninstall  - Remove the files copied by the last install."
-	@echo "  test-images - Create the test images in tests/images (SCENARIOS=\"basic ...\")."
-	@echo "  check      - Check the parser on the test images (IMAGES=\"disk.img ...\")."
+	@echo "  test-images - Create the NTFS test images in tests/images (SCENARIOS=\"basic ...\")."
+	@echo "  fat-test-images - Create the FAT test images in tests/images/fat."
+	@echo "  check      - Check the parsers on the test images: check-ntfs (IMAGES=\"disk.img ...\") and check-fat (FAT_IMAGES=...)."
 	@echo "  clean      - Delete the build directory."
 	@echo "  help       - Shows this."

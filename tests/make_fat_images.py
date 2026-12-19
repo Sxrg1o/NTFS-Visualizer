@@ -14,12 +14,14 @@ Scenarios
   corrupt       FAT16 with broken chains: a cycle, a cluster that points to
                 itself, links to a free cluster, to a bad one and outside the
                 volume                                                      (32 MiB)
+  fat-diff      FAT32 with mirroring whose FAT 1 is not a copy of FAT 0: a
+                half-deleted file, a cut chain, a bad and a used cluster    (64 MiB)
 
 Every image has the same files: one fragmented, long and Unicode names, nested
 directories, an empty file and deleted files. Next to each image, a .txt file lists
 the clusters of every file (as mtools sees them) to compare with the GUI.
 
-The images go to tests/images/fat, apart from the NTFS ones that `make check` reads.
+The images go to tests/images/fat. `make check-fat` checks the parser on them.
 """
 import argparse
 import os
@@ -65,9 +67,9 @@ class Fat:
             return value >> 4 if n % 2 else value & 0xFFF
         return struct.unpack_from("<H" if self.bits == 16 else "<I", self.data, at)[0] & 0x0FFFFFFF
 
-    def put(self, n, value):
+    def put(self, n, value, fats=None):
         assert self.bits != 12, "only needed on FAT16/32"
-        for fat in range(self.n_fats):
+        for fat in range(self.n_fats) if fats is None else fats:
             struct.pack_into("<H" if self.bits == 16 else "<I", self.data,
                              self.offset + fat * self.size + n * self.bits // 8, value)
 
@@ -195,6 +197,34 @@ def build_corrupt(img, work):
     notes(img, files, broken + ["", "The list below is from before breaking them."])
 
 
+def build_fat_diff(img, work):
+    format_volume(img, 64 << 20, "FATDIFF", "-F", "32", "-s", "1")
+    copy_files(img, work)
+    (work / "data").write_bytes(b"half" * 500)                  # 4 clusters
+    run("mcopy", "-i", img, work / "data", "::half_deleted.bin")
+    first = {path.strip("/"): int(re.search(r"\d+", runs)[0]) for path, runs in file_clusters(img) if runs}
+    deleted = Fat(img).chain(first["half_deleted.bin"])
+    run("mdel", "-i", img, "::half_deleted.bin")
+    files = file_clusters(img)
+
+    fat = Fat(img)
+    eoc = 0x0FFFFFFF
+    cut = fat.chain(first["fragmented.bin"])[2]
+    changes = [(n, following, "half_deleted.bin, only deleted in FAT 0") for n, following in zip(deleted, deleted[1:] + [eoc])]
+    changes += [(cut, eoc, "cuts the chain of fragmented.bin"), (100000, fat.bad, "marked as bad"), (fat.last, eoc, "the last cluster, in use")]
+    lines = []
+    for n, value, why in sorted(changes):
+        lines.append(f"  {n:<8} {fat.get(n):#010x}   {value:#010x}   {why}")
+        assert fat.get(n) != value
+        fat.put(n, value, fats=[1])
+    # These two are not differences: reserved bits, and entry 1 (the "clean shutdown" flag)
+    fat.put(120000, 0x10000000, fats=[1])
+    fat.put(1, 0x07FFFFFF, fats=[1])
+    fat.save()
+    notes(img, files, ["", f"{len(changes)} clusters differ:", "  cluster  FAT 0        FAT 1", *lines,
+                       "Not differences: 120000 (only its 4 reserved bits change) and entry 1 (volume flags, not a cluster)"])
+
+
 SCENARIOS = {
     "fat12": lambda img, work: build_plain(img, work, 2 << 20, "-F", "12", "-s", "2"),
     "fat16": lambda img, work: build_plain(img, work, 32 << 20, "-F", "16", "-s", "4"),
@@ -202,6 +232,7 @@ SCENARIOS = {
     "bad-clusters": build_bad_clusters,
     "active-fat": build_active_fat,
     "corrupt": build_corrupt,
+    "fat-diff": build_fat_diff,
 }
 
 

@@ -5,14 +5,16 @@ A few scripts, plus a checklist for the parts only a person can judge (the GUI).
 | Script | What it does |
 | --- | --- |
 | `make_test_images.sh` | Builds small NTFS images, **one per scenario**, each with a `.manifest` of expected values read back with ntfs-3g. |
-| `check_image.sh` | Checks the parser on any image: no crashes (`walk`), then compares with the manifest and with The Sleuth Kit. |
+| `check_image.sh` | Checks the NTFS parser on any image: no crashes (`walk`), then compares with the manifest and with The Sleuth Kit. |
 | `mark_bad_clusters.py` | Marks free clusters of an (unmounted) NTFS image as bad, like chkdsk: real runs in `$BadClus:$Bad` and set bits in `$Bitmap`. Used by the `bad-clusters` scenario; also works on your own images: `tests/mark_bad_clusters.py disk.img 500 900+16`. |
-| `make_fat_images.py` | Builds small FAT12/16/32 images in `tests/images/fat/` (no root or Docker: only `dosfstools` and `mtools`). Each one has a `.txt` with the clusters of every file, to compare with the GUI by eye. `make check` does not read them. See `--help` for the scenarios. |
+| `make_fat_images.py` | Builds small FAT12/16/32 images in `tests/images/fat/` (no root or Docker: only `dosfstools` and `mtools`). Each one has a `.txt` with the clusters of every file, as mtools sees them. See `--help` for the scenarios. |
+| `check_fat_image.py` | Checks the FAT parser on any image: no crashes (`walk`), then compares with the `.txt`, with a minimal FAT reader of its own and with The Sleuth Kit. |
 
 ## Requirements
 
-* `build/ntfs_inspect` (`make build`).
+* `build/ntfs_inspect` and `build/fat_inspect` (`make build`).
 * To create images: **Docker** (the default; runs ntfs-3g in a throwaway Debian container) **or** root plus the `ntfs-3g`, `attr` and `python3` packages (`--native`).
+* To create FAT images: `dosfstools` and `mtools`.
 * Optional: **The Sleuth Kit** (`fls`, `icat`, `fsstat`, `blkls`, `istat`) for the extra comparison. Without it those checks are skipped.
 
 ## Usage
@@ -22,9 +24,12 @@ make test-images                                 # every scenario, into tests/im
 tests/make_test_images.sh basic fragmented       # only some
 tests/make_test_images.sh --native basic         # without Docker (as root)
 
-make check                                       # check every image in tests/images/
+make fat-test-images                             # the FAT ones, into tests/images/fat/
+
+make check                                       # check every image (check-ntfs and check-fat)
 tests/check_image.sh tests/images/basic.img      # one image
 tests/check_image.sh my_own_partition.img        # your own images: walk + TSK (no manifest)
+tests/check_fat_image.py my_usb_stick.img        # the same for FAT
 ```
 
 Images are sparse files: all of them together need about 40 MB of disk.
@@ -35,6 +40,7 @@ For memory errors, build the inspector with sanitizers and point the checker at 
 ```bash
 cmake -S . -B build-asan -DNTFS_SANITIZE=ON -DNTFS_BUILD_GUI=OFF && cmake --build build-asan
 tests/check_image.sh --inspect build-asan/ntfs_inspect tests/images/*.img
+tests/check_fat_image.py --inspect build-asan/fat_inspect tests/images/fat/*.img
 ```
 
 ## Scenarios
@@ -63,6 +69,19 @@ Known differences with TSK, handled by the script:
 * `icat` prints nothing for `$BadClus:$Bad` (a sparse stream as large as the volume); the parser returns all of it.
 * `fls` shows control characters in names as `^`.
 * With a corrupted 48-bit file reference, TSK only keeps the low part; the parser shows the whole value.
+
+## What `check_fat_image.py` compares
+
+| Check | Reference |
+| --- | --- |
+| `walk` | Every call the GUI makes: FAT entries, cluster pages and the detail of every directory entry. |
+| `volume` | FAT type, cluster size and used, free and bad clusters, against the reader in the script. |
+| `copies` | The entries that differ between the active FAT and the other one, against the same reader. |
+| `chains` | The clusters of every file and directory (`.txt`, from mtools), broken chains included, and the content those clusters hold. |
+| `names` | Path, size, modification date and deleted mark of every entry (`fls`). |
+| `content` | The content of every file that is not deleted (`icat`). |
+
+The Sleuth Kit always reads FAT 0, so it is skipped when another FAT is the active one (`active-fat`). Files with a broken chain are left out of `content`: `icat` and the parser stop at different points. `fls` also leaves out the entries with a size but no first cluster (some deleted files end up like that); the parser lists them.
 
 ## Manual GUI checklist
 
