@@ -1,8 +1,10 @@
 #include "widgets/fat/fat_entries_panel.h"
 
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QPainter>
+#include <QPushButton>
 #include <QStyledItemDelegate>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -18,6 +20,8 @@
 namespace {
 
 constexpr uint32_t FIRST_ENTRY = 2;
+
+enum Column { EntryColumn, ValueColumn, TypeColumn, OtherColumn, ColumnCount };
 
 class RowBackgroundDelegate : public QStyledItemDelegate {
 public:
@@ -35,30 +39,41 @@ public:
 FATEntriesPanel::FATEntriesPanel(std::shared_ptr<logic::FATHandler> handler, QWidget* parent)
       : QWidget(parent), logic_(std::move(handler)) {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(10, 0, 10, 0);
     layout->setSpacing(10);
 
     auto* header = new QLabel(tr("FAT ENTRIES"), this);
     header->setObjectName("panelHeader");
+
+    copies_ = new QLabel(this);
+    copies_->setWordWrap(true);
+    next_diff_ = new QPushButton(tr("Next difference"), this);
+    next_diff_->setToolTip(tr("Go to the next entry that is not the same in both FATs"));
+    connect(next_diff_, &QPushButton::clicked, this, &FATEntriesPanel::goToNextDiff);
+    auto* copies_row = new QHBoxLayout();
+    copies_row->addWidget(copies_, 1);
+    copies_row->addWidget(next_diff_);
 
     pagination_ = new PaginationControls(false, this);
     pagination_->setInputPlaceholder(tr("Entry #"));
     pagination_->setToolTip(tr("Type an entry number and press Enter to jump to it"));
 
     table_ = new QTableWidget(this);
-    table_->setColumnCount(3);
-    table_->setHorizontalHeaderLabels({tr("Entry"), tr("Value"), tr("Type")});
+    table_->setColumnCount(ColumnCount);
+    table_->setHorizontalHeaderLabels({tr("Entry"), tr("Value"), tr("Type"), QString()});
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->setSelectionMode(QAbstractItemView::SingleSelection);
     table_->verticalHeader()->setVisible(false);
     table_->setItemDelegate(new RowBackgroundDelegate(table_));
-    table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    table_->horizontalHeader()->setSectionResizeMode(EntryColumn, QHeaderView::ResizeToContents);
+    table_->horizontalHeader()->setSectionResizeMode(ValueColumn, QHeaderView::ResizeToContents);
+    table_->horizontalHeader()->setSectionResizeMode(TypeColumn, QHeaderView::Stretch);
+    table_->horizontalHeader()->setSectionResizeMode(OtherColumn, QHeaderView::ResizeToContents);
     connect(table_, &QTableWidget::itemSelectionChanged, this, &FATEntriesPanel::onEntrySelected);
 
     layout->addWidget(header);
+    layout->addLayout(copies_row);
     layout->addWidget(pagination_);
     layout->addWidget(table_);
 
@@ -82,7 +97,22 @@ FATEntriesPanel::FATEntriesPanel(std::shared_ptr<logic::FATHandler> handler, QWi
 void FATEntriesPanel::loadInitialData() {
     entry_count_ = static_cast<uint32_t>(logic_->data_area_info().total_clusters);
     hex_digits_ = static_cast<int>(logic_->entry_bits() / 4);
+
+    const logic::FATCopiesInfo& copies = logic_->fat_copies();
+    copies_->setText(fmt::qs(copies.summary));
+    next_diff_->setVisible(copies.n_diffs > 0);
+    table_->setHorizontalHeaderItem(OtherColumn, new QTableWidgetItem(tr("In FAT %1").arg(copies.other)));
+    table_->setColumnHidden(OtherColumn, copies.n_diffs == 0);
     loadPage(FIRST_ENTRY);
+}
+
+void FATEntriesPanel::goToNextDiff() {
+    const std::vector<uint32_t>& diffs = logic_->fat_copies().diff_clusters;
+    if (diffs.empty()) return;
+    const auto rows = table_->selectionModel()->selectedRows();
+    const uint32_t from = rows.isEmpty() ? current_start_ - 1 : entries_[static_cast<size_t>(rows.first().row())].number;
+    const auto next = std::upper_bound(diffs.begin(), diffs.end(), from);
+    goToEntry(next == diffs.end() ? diffs.front() : *next);
 }
 
 void FATEntriesPanel::goToEntry(uint32_t entry_number, bool select) {
@@ -116,11 +146,19 @@ void FATEntriesPanel::updateTable() {
     table_->setRowCount(static_cast<int>(entries_.size()));
     for (int row = 0; row < static_cast<int>(entries_.size()); row++) {
         const auto& entry = entries_[static_cast<size_t>(row)];
-        table_->setItem(row, 0, new QTableWidgetItem(QString::number(entry.number)));
+        table_->setItem(row, EntryColumn, new QTableWidgetItem(QString::number(entry.number)));
+        const QFont mono = Theme::monoFont(std::max(table_->font().pointSize(), 10));
         auto* raw_item = new QTableWidgetItem(fatRawText(entry.raw, hex_digits_));
-        raw_item->setFont(Theme::monoFont(std::max(table_->font().pointSize(), 10)));
-        table_->setItem(row, 1, raw_item);
-        table_->setItem(row, 2, new QTableWidgetItem(fatEntryText(entry.type, entry.raw)));
+        raw_item->setFont(mono);
+        table_->setItem(row, ValueColumn, raw_item);
+        auto* other_item = new QTableWidgetItem();
+        other_item->setFont(mono);
+        if (entry.other) {
+            other_item->setText(fatRawText(entry.other->raw, hex_digits_));
+            other_item->setToolTip(fatEntryText(entry.other->type, entry.other->raw));
+        }
+        table_->setItem(row, OtherColumn, other_item);
+        table_->setItem(row, TypeColumn, new QTableWidgetItem(fatEntryText(entry.type, entry.raw)));
     }
     applyHighlight();
 }
@@ -147,14 +185,18 @@ void FATEntriesPanel::highlightChain(const std::vector<logic::ClusterRun>& runs)
 void FATEntriesPanel::applyHighlight() {
     const Theme::Colors& theme = Theme::colors();
     chain_color_ = QBrush(Theme::mix(theme.surface, theme.accent, 0.25));
+    const bool warning = logic_->fat_copies().warning;
+    const QBrush diff_color(Theme::mix(theme.surface, theme.red, 0.18));
+    copies_->setStyleSheet(QStringLiteral("color: %1;").arg((warning ? theme.red : theme.muted).name()));
     for (int row = 0; row < table_->rowCount(); ++row) {
         const auto& entry = entries_[static_cast<size_t>(row)];
         const uint32_t n = entry.number;
         const bool in_chain = std::any_of(chain_runs_.begin(), chain_runs_.end(),
             [n](const logic::ClusterRun& r) { return r.first <= n && n <= r.last; });
         for (int col = 0; col < table_->columnCount(); ++col)
-            table_->item(row, col)->setBackground(in_chain ? chain_color_ : QBrush());
-        table_->item(row, 2)->setForeground(fatEntryColor(entry.type));
+            table_->item(row, col)->setBackground(in_chain ? chain_color_ : entry.other && warning ? diff_color : QBrush());
+        table_->item(row, OtherColumn)->setForeground(warning ? theme.red : theme.muted);
+        table_->item(row, TypeColumn)->setForeground(fatEntryColor(entry.type));
     }
 }
 

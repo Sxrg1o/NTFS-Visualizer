@@ -13,7 +13,7 @@
 MFTEntriesPanel::MFTEntriesPanel(std::shared_ptr<logic::NtfsHandler> handler, QWidget* parent)
     : QWidget(parent), logic_(std::move(handler)) {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(10, 0, 10, 0);
     layout->setSpacing(10);
 
     auto* header = new QLabel(tr("MFT ENTRIES"), this);

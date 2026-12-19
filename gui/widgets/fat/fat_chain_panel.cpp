@@ -43,12 +43,15 @@ FATChainPanel::FATChainPanel(QWidget* parent) : QWidget(parent) {
     entry_ = new QLabel(card_);
     entry_->setObjectName("valueLabel");
     entry_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    other_ = new QLabel(card_);
+    other_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     stats_ = new QLabel(card_);
     end_ = new QLabel(card_);
     end_->setWordWrap(true);
 
     card_layout->addLayout(title_row);
     card_layout->addWidget(entry_);
+    card_layout->addWidget(other_);
     card_layout->addWidget(stats_);
     card_layout->addWidget(end_);
 
@@ -85,6 +88,12 @@ void FATChainPanel::showLayout(const logic::FATEntryLayout& layout) {
     title_->setText(tr("Cluster %1").arg(layout.cluster));
     entry_->setText(tr("FAT entry %1  ·  %2")
                         .arg(fatRawText(layout.entry.raw, hex_digits_), fatEntryText(layout.entry.type, layout.entry.raw)));
+
+    other_->setVisible(layout.other.has_value());
+    if (layout.other) {
+        other_->setText(tr("In FAT %1: %2  ·  %3").arg(other_fat_)
+                            .arg(fatRawText(layout.other->raw, hex_digits_), fatEntryText(layout.other->type, layout.other->raw)));
+    }
 
     const bool no_chain = layout.entry.type == fat::EntryType::Free || layout.entry.type == fat::EntryType::Bad;
     if (no_chain) {

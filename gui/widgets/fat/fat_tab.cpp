@@ -35,6 +35,7 @@ FATTab::FATTab(std::shared_ptr<logic::FATHandler> handler, QWidget* parent)
     connect(chain_panel_, &FATChainPanel::rawRequested, this,
             [this](uint32_t cluster) { showClusterHexDialog(this, *logic_, cluster); });
     chain_panel_->setHexDigits(static_cast<int>(logic_->entry_bits() / 4));
+    chain_panel_->setOtherFat(logic_->fat_copies().other);
 
     stack_->addWidget(main_view_);
     layout->addWidget(stack_);

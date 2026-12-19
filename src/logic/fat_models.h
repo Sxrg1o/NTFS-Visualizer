@@ -2,6 +2,7 @@
 
 // View models of the FAT-specific views 
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,11 +29,25 @@ struct FATEntrySummary {
     uint32_t number = 0;
     uint32_t raw = 0;
     fat::EntryType type = fat::EntryType::Free;
+    std::optional<fat::FatEntry> other;     // In the other FAT, only if it differs
+};
+
+// The active FAT against the other copy
+struct FATCopiesInfo {
+    uint32_t n_fats = 0;
+    uint32_t active = 0;
+    uint32_t other = 0;
+    bool mirrored = true;                   // Both should be equal
+    uint64_t n_diffs = 0;
+    std::vector<uint32_t> diff_clusters;    // The first ones, in order
+    std::string summary;                    // "2 FATs · mirrored · identical"
+    bool warning = false;                   // Not what the boot sector promises
 };
 
 struct FATEntryLayout {
     uint32_t cluster = 0;
     fat::FatEntry entry;
+    std::optional<fat::FatEntry> other;     // In the other FAT, only if it differs
     FATChainInfo chain;
 };
 

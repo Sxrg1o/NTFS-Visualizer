@@ -16,6 +16,7 @@ class FATChainPanel : public QWidget {
 public:
     explicit FATChainPanel(QWidget* parent = nullptr);
     void setHexDigits(int digits) { hex_digits_ = digits; }
+    void setOtherFat(uint32_t index) { other_fat_ = index; }
 
 public slots:
     void showLayout(const logic::FATEntryLayout& layout);
@@ -32,6 +33,7 @@ private:
     QFrame* card_;
     QLabel* title_;
     QLabel* entry_;         // "FAT entry 0x00F · Next → 15"
+    QLabel* other_;         // "In FAT 1: 0x0FFFFFFF · End of chain"
     QPushButton* raw_button_;
     QLabel* stats_;         // "20 clusters in 6 runs"
     QLabel* end_;           // "End of chain", or why it is broken
@@ -42,4 +44,5 @@ private:
     uint32_t cluster_ = 0;
     bool broken_ = false;
     int hex_digits_ = 8;
+    uint32_t other_fat_ = 1;
 };

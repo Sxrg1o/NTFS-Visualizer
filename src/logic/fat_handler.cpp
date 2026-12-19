@@ -105,6 +105,47 @@ std::string fat_type_name(FATType type) {
     return "FAT";
 }
 
+/***** FAT Copies *****/
+
+FATCopiesInfo compare_copies(FileSystemContext& context) {
+    const auto& meta = std::get<FATImage>(context.metadata);
+    FATCopiesInfo info;
+    info.n_fats = meta.boot_sector_info.head.n_fats;
+    if (info.n_fats < 2) {
+        info.summary = "1 FAT · no copy to compare with";
+        return info;
+    }
+    // Only FAT32 can turn mirroring off
+    const uint16_t flags = meta.type == TYPE_32 ? meta.boot_sector_info.tail_32.write_to_fat : 0;
+    info.mirrored = !(flags & 0x80);
+    info.active = info.mirrored ? 0 : flags & 0x0F;
+    info.other = info.active == 0 ? 1 : 0;
+
+    const FATComparison comparison = compare_fat(context, info.other);
+    info.n_diffs = comparison.total;
+    info.diff_clusters.reserve(comparison.diffs.size());
+    for (const FATDiff& diff : comparison.diffs) info.diff_clusters.push_back(diff.cluster);
+    info.warning = !comparison.complete || (info.mirrored && comparison.total > 0);
+
+    const std::string other = "FAT " + std::to_string(info.other);
+    info.summary = std::to_string(info.n_fats) + " FATs · " +
+                   (info.mirrored ? "mirrored" : "only FAT " + std::to_string(info.active) + " is active") + " · ";
+    if (comparison.total > 0) {
+        info.summary += group_digits(comparison.total) + (comparison.total == 1 ? " entry differs" : " entries differ") + " in " + other;
+    } else if (comparison.complete) {
+        info.summary += info.n_fats == 2 ? "identical" : "FAT " + std::to_string(info.active) + " and " + other + " are identical";
+    }
+    if (!comparison.complete) {
+        info.summary += std::string(comparison.total > 0 ? ", and " : "") + "the FATs could not be read to the end";
+    }
+    return info;
+}
+
+std::optional<FatEntry> differing(const FatEntry& active, const FatEntry& other) {
+    if (active.raw == other.raw) return std::nullopt;
+    return other;
+}
+
 /***** Directory entries *****/
 
 std::vector<DirItem> read_directory(FileSystemContext& context, uint32_t first_cluster) {
@@ -280,6 +321,7 @@ std::unique_ptr<FATHandler> FATHandler::create(std::unique_ptr<FileSystemContext
     info.used_clusters = totals.used;
     info.free_clusters = totals.free;
     info.bad_clusters = totals.bad;
+    handler->copies_ = compare_copies(*handler->context_);
     return handler;
 }
 
@@ -387,7 +429,13 @@ std::vector<FATEntrySummary> FATHandler::list_fat_entries(uint32_t first_cluster
     std::vector<fat::FatEntry> entries = read_fat_entries(*context_, first_cluster, count);
     std::vector<FATEntrySummary> result;
     for (uint32_t i = 0; i < entries.size(); i++) {
-        result.push_back({first_cluster+i, entries[i].raw, entries[i].type});
+        result.push_back({first_cluster+i, entries[i].raw, entries[i].type, std::nullopt});
+    }
+    if (copies_.n_diffs == 0) return result;
+
+    const std::vector<fat::FatEntry> others = read_fat_entries(*context_, first_cluster, count, copies_.other);
+    for (size_t i = 0; i < std::min(entries.size(), others.size()); i++) {
+        result[i].other = differing(entries[i], others[i]);
     }
     return result;
 }
@@ -398,6 +446,10 @@ FATEntryLayout FATHandler::get_fat_entry_layout(uint64_t cluster) {
     layout.cluster = static_cast<uint32_t>(cluster);
     layout.entry = read_fat_entry(*context_, cluster);
     layout.chain.last = layout.entry;
+    if (copies_.n_diffs > 0) {
+        const std::vector<FatEntry> other = read_fat_entries(*context_, cluster, 1, copies_.other);
+        if (!other.empty()) layout.other = differing(layout.entry, other.front());
+    }
     if (layout.entry.type == Free || layout.entry.type == Bad) return layout;
 
     layout.chain = chain_info(get_entry_chain(*context_, cluster));

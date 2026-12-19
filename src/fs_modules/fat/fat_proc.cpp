@@ -47,9 +47,13 @@ FatEntry classify_entry(uint32_t raw, FATType type, uint64_t total_clusters) {
     return entry;
 }
 
-} // namespace
+uint64_t fat_start_offset(const FATImage& image_meta, uint32_t fat_index) {
+    const BootSectorCommon& bsc = image_meta.boot_sector_info.head;
+    return static_cast<uint64_t>(bsc.reserved_size) * bsc.bytes_per_sector +
+           static_cast<uint64_t>(fat_index) * image_meta.fat_size_bytes;
+}
 
-std::vector<FatEntry> read_fat_entries(FileSystemContext& context, uint64_t first, uint64_t count) {
+std::vector<FatEntry> read_fat_entries_at(FileSystemContext& context, uint64_t fat_offset, uint64_t first, uint64_t count) {
     const auto& image_meta = std::get<FATImage>(context.metadata);
     const FATType type = image_meta.type;
     const uint64_t end_total = image_meta.total_clusters + 2;
@@ -62,7 +66,7 @@ std::vector<FatEntry> read_fat_entries(FileSystemContext& context, uint64_t firs
     const uint64_t start_byte = entry_byte(first, type);
     const uint64_t end_byte = (end * type + 7) / 8;
     std::vector<uint8_t> fat(end_byte - start_byte);
-    const int64_t got = context.reader->read_at(image_meta.fat_offset + start_byte, fat.data(), fat.size());
+    const int64_t got = context.reader->read_at(fat_offset + start_byte, fat.data(), fat.size());
     const uint64_t available = got > 0 ? static_cast<uint64_t>(got) : 0;
 
     entries.reserve(end - first);
@@ -72,6 +76,19 @@ std::vector<FatEntry> read_fat_entries(FileSystemContext& context, uint64_t firs
         entries.push_back(classify_entry(raw_entry(fat.data() + offset, cluster, type), type, image_meta.total_clusters));
     }
     return entries;
+}
+
+} // namespace
+
+std::vector<FatEntry> read_fat_entries(FileSystemContext& context, uint64_t first, uint64_t count) {
+    const auto& image_meta = std::get<FATImage>(context.metadata);
+    return read_fat_entries_at(context, image_meta.fat_offset, first, count);
+}
+
+std::vector<FatEntry> read_fat_entries(FileSystemContext& context, uint64_t first, uint64_t count, uint32_t fat_index) {
+    const auto& image_meta = std::get<FATImage>(context.metadata);
+    if (fat_index >= image_meta.boot_sector_info.head.n_fats) return {};
+    return read_fat_entries_at(context, fat_start_offset(image_meta, fat_index), first, count);
 }
 
 FatEntry read_fat_entry(FileSystemContext& context, uint64_t cluster) {
@@ -85,6 +102,46 @@ FatEntry read_fat_entry(FileSystemContext& context, uint64_t cluster) {
     if (!entries.empty()) return entries.front();
     entry.type = ReadError;
     return entry;
+}
+
+FATComparison compare_fat(FileSystemContext& context, uint32_t fat_index) {
+    constexpr uint64_t CLUSTERS_PER_BLOCK = 1ULL << 18;
+    constexpr size_t MAX_DIFFS = 10000;
+    FATComparison result;
+
+    const auto& image_meta = std::get<FATImage>(context.metadata);
+    if (fat_index >= image_meta.boot_sector_info.head.n_fats) return result;
+
+    const uint64_t other_offset = fat_start_offset(image_meta, fat_index);
+    if (other_offset == image_meta.fat_offset) return result;
+
+    const uint64_t end_total = image_meta.total_clusters + 2;
+
+    for (uint64_t start = 2; start < end_total; start += CLUSTERS_PER_BLOCK) {
+        const uint64_t expected = std::min(CLUSTERS_PER_BLOCK, end_total - start);
+        const std::vector<FatEntry> active = read_fat_entries_at(context, image_meta.fat_offset, start, expected);
+        const std::vector<FatEntry> other = read_fat_entries_at(context, other_offset, start, expected);
+
+        const size_t common = std::min(active.size(), other.size());
+        for (size_t i = 0; i < common; i++) {
+            if (active[i].raw != other[i].raw) {
+                result.total++;
+                if (result.diffs.size() < MAX_DIFFS) {
+                    result.diffs.push_back(FATDiff{
+                        static_cast<uint32_t>(start + i),
+                        active[i],
+                        other[i]
+                    });
+                }
+            }
+        }
+        if (common < expected) {
+            result.complete = false;
+            break;
+        }
+    }
+
+    return result;
 }
 
 ClusterChain get_entry_chain(FileSystemContext& context, uint64_t first_cluster) {

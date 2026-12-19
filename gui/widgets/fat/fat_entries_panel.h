@@ -10,6 +10,8 @@
 
 namespace logic { class FATHandler; }
 class PaginationControls;
+class QLabel;
+class QPushButton;
 class QTableWidget;
 
 class FATEntriesPanel : public QWidget {
@@ -28,6 +30,7 @@ signals:
 
 private slots:
     void onEntrySelected();
+    void goToNextDiff();
 
 private:
     bool loadPage(uint32_t start_entry);
@@ -41,6 +44,8 @@ private:
     uint32_t current_start_ = 2;
     uint32_t entry_count_ = 0;
 
+    QLabel* copies_;            // "2 FATs · mirrored · identical"
+    QPushButton* next_diff_;
     PaginationControls* pagination_;
     QTableWidget* table_;
     QBrush chain_color_;

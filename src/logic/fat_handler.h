@@ -31,6 +31,8 @@ public:
 
     // Size of one FAT entry in bits: 12, 16 or 32
     uint32_t entry_bits() const;
+    // Compared when the volume is opened
+    const FATCopiesInfo& fat_copies() const { return copies_; }
     // Rows of the FAT table: entry i is the one of cluster first_cluster + i
     std::vector<FATEntrySummary> list_fat_entries(uint32_t first_cluster, uint32_t count);
     // Detail of one entry, with the chain that continues from it
@@ -46,6 +48,7 @@ private:
 
     std::unique_ptr<FileSystemContext> context_;
     DataAreaInfo data_area_;
+    FATCopiesInfo copies_;
     std::mutex mutex_;
 };
 

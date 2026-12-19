@@ -86,11 +86,25 @@ int cmd_info(FATHandler& fat) {
     }
     const logic::DataAreaInfo area = fat.data_area_info();
     std::cout << "FAT entry size: " << fat.entry_bits() << " bits\n"
+              << "FAT copies: " << fat.fat_copies().summary << "\n"
               << "Cluster size: " << area.cluster_size_bytes << "\n"
               << "Total clusters: " << area.total_clusters << "\n"
               << "Used clusters: " << area.used_clusters << "\n"
               << "Free clusters: " << area.free_clusters << "\n"
               << "Bad clusters: " << area.bad_clusters << "\n";
+    return 0;
+}
+
+// "<cluster>\t<value in the active FAT>\t<value in the other one>"
+int cmd_diff(FATHandler& fat) {
+    const logic::FATCopiesInfo& copies = fat.fat_copies();
+    for (uint32_t cluster : copies.diff_clusters) {
+        const std::vector<logic::FATEntrySummary> entry = fat.list_fat_entries(cluster, 1);
+        if (entry.empty() || !entry.front().other) continue;
+        std::cout << cluster << std::hex << std::showbase << "\t" << entry.front().raw << "\t" << entry.front().other->raw
+                  << std::dec << std::noshowbase << "\n";
+    }
+    std::cerr << copies.summary << std::endl;
     return 0;
 }
 
@@ -194,6 +208,7 @@ int usage(const char* prog) {
               << "  " << prog << " <image> entry <path>\n"
               << "  " << prog << " <image> cat <path>\n"
               << "  " << prog << " <image> chain <cluster>\n"
+              << "  " << prog << " <image> diff\n"
               << "  " << prog << " <image> walk\n";
     return 1;
 }
@@ -231,6 +246,7 @@ int main(int argc, char* argv[]) {
     if (cmd == "entry") return cmd_entry(*handler, arg);
     if (cmd == "cat") return cmd_cat(*handler, arg);
     if (cmd == "chain") return cmd_chain(*handler, cluster);
+    if (cmd == "diff") return cmd_diff(*handler);
     if (cmd == "walk") return cmd_walk(*handler);
     return usage(argv[0]);
 }
