@@ -57,7 +57,9 @@ target_compile_definitions(fs_analyzer PUBLIC NTFS_VISUALIZER_VERSION="${PROJECT
 if(NTFS_BUILD_TOOLS)
     add_executable(ntfs_inspect tools/ntfs_inspect.cpp)
     target_link_libraries(ntfs_inspect PRIVATE fs_analyzer)
-    install(TARGETS ntfs_inspect RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    add_executable(fat_inspect tools/fat_inspect.cpp)
+    target_link_libraries(fat_inspect PRIVATE fs_analyzer)
+    install(TARGETS ntfs_inspect fat_inspect RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 # ---------------------------------------------------------------------------
