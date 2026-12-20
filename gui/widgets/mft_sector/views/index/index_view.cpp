@@ -64,12 +64,17 @@ IndexTreeView::IndexTreeView(QWidget* parent) : QWidget(parent) {
     open_entry_btn_->setObjectName("actionButton");
     open_entry_btn_->hide();
     connect(open_entry_btn_, &QPushButton::clicked, this, [this] { emit entryRequested(selected_reference_); });
+    open_sds_btn_ = new QPushButton(tr("View descriptor in $SDS →"), details);
+    open_sds_btn_->setObjectName("actionButton");
+    open_sds_btn_->hide();
+    connect(open_sds_btn_, &QPushButton::clicked, this, [this] { emit securityEntryRequested(selected_security_id_); });
 
     details_layout->addWidget(help_label_);
     details_layout->addWidget(node_visualizer_);
     details_layout->addWidget(general_info_label_);
     details_layout->addLayout(general_info_layout_);
     details_layout->addWidget(open_entry_btn_);
+    details_layout->addWidget(open_sds_btn_);
     details_layout->addStretch();
     details_scroll->setWidget(details);
 
@@ -109,6 +114,7 @@ void IndexTreeView::onNodeSelected(const QModelIndex& current) {
     node_visualizer_->setNodeData(nullptr);
     general_info_label_->hide();
     open_entry_btn_->hide();
+    open_sds_btn_->hide();
 
     const logic::IndexTreeDisplayNode* node = IndexTreeModel::nodeFrom(current);
     if (!node) return;
@@ -126,5 +132,10 @@ void IndexTreeView::onNodeSelected(const QModelIndex& current) {
         selected_reference_ = static_cast<uint64_t>(node->file_reference);
         open_entry_btn_->setText(tr("Open MFT entry %1 →").arg(selected_reference_));
         open_entry_btn_->show();
+    }
+    if (node->security_id >= 0) {
+        selected_security_id_ = static_cast<uint32_t>(node->security_id);
+        open_sds_btn_->setText(tr("View descriptor %1 in $SDS →").arg(selected_security_id_));
+        open_sds_btn_->show();
     }
 }

@@ -141,25 +141,46 @@ void StructuredAttributeView::renderContent(const std::vector<logic::AttributeFi
     table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
     table->setToolTip(tr("Click a field to locate its bytes in the hex view"));
 
-    table->setRowCount(static_cast<int>(fields.size()));
-    for (int row = 0; row < static_cast<int>(fields.size()); row++) {
-        const auto& field = fields[static_cast<size_t>(row)];
+    std::vector<int> row_field;
+    std::string group;
+    for (size_t i = 0; i < fields.size(); i++) {
+        if (!fields[i].group.empty() && fields[i].group != group) row_field.push_back(-1);
+        group = fields[i].group;
+        row_field.push_back(static_cast<int>(i));
+    }
+
+    table->setRowCount(static_cast<int>(row_field.size()));
+    for (int row = 0; row < static_cast<int>(row_field.size()); row++) {
+        const int index = row_field[static_cast<size_t>(row)];
+        if (index < 0) {
+            auto* title = new QTableWidgetItem(fmt::qs(fields[static_cast<size_t>(row_field[row + 1])].group));
+            QFont font = title->font();
+            font.setBold(true);
+            title->setFont(font);
+            title->setFlags(Qt::ItemIsEnabled);
+            table->setItem(row, 0, title);
+            table->setSpan(row, 0, 1, 4);
+            continue;
+        }
+        const auto& field = fields[static_cast<size_t>(index)];
         const QString range = field.size > 1 ? QStringLiteral("%1 - %2").arg(field.offset).arg(field.offset + field.size - 1)
                                              : QString::number(field.offset);
+        auto* value = new QTableWidgetItem(fmt::qs(field.value));
         auto* desc = new QTableWidgetItem(fmt::qs(field.description));
         auto* range_item = new QTableWidgetItem(range);
+        value->setTextAlignment(Qt::AlignCenter);
         desc->setTextAlignment(Qt::AlignCenter);
         range_item->setTextAlignment(Qt::AlignCenter);
         table->setItem(row, 0, new QTableWidgetItem(fmt::qs(field.name)));
-        table->setItem(row, 1, new QTableWidgetItem(fmt::qs(field.value)));
+        table->setItem(row, 1, value);
         table->setItem(row, 2, desc);
         table->setItem(row, 3, range_item);
     }
-    connect(table, &QTableWidget::itemClicked, this, [this](QTableWidgetItem* item) {
+    connect(table, &QTableWidget::itemClicked, this, [this, row_field](QTableWidgetItem* item) {
         const int row = item->row();
-        if (row >= 0 && row < static_cast<int>(fields_.size())) {
-            emit fieldSelected(fields_[static_cast<size_t>(row)].offset, fields_[static_cast<size_t>(row)].size);
-        }
+        if (row < 0 || row >= static_cast<int>(row_field.size()) || row_field[static_cast<size_t>(row)] < 0) return;
+        const auto& field = fields_[static_cast<size_t>(row_field[static_cast<size_t>(row)])];
+        emit fieldSelected(field.offset, field.size);
     });
 
     layout->addWidget(table);
@@ -175,7 +196,7 @@ AttributeView::AttributeView(QWidget* parent) : QWidget(parent) {
     layout->setSpacing(5);
 
     auto* top = new QHBoxLayout();
-    auto* back = new QPushButton(tr("← Back to MFT Table"), this);
+    auto* back = new QPushButton(tr("← Back"), this);
     back->setObjectName("actionButton");
     connect(back, &QPushButton::clicked, this, &AttributeView::backRequested);
     toggle_button_ = new QPushButton(tr("View Raw"), this);
@@ -207,6 +228,11 @@ void AttributeView::loadData(const logic::MFTEntrySummary& entry, const logic::A
         makeColorRanges(detail.fields,
                         [](const logic::AttributeField& f) { return f.offset; },
                         [](const logic::AttributeField& f) { return f.size; }));
+
+    // Fields far from the start (an entry of $SDS): open the hex view on them
+    if (!detail.fields.empty() && detail.fields.front().offset >= HexView::PAGE_SIZE) {
+        hex_view_->highlightRange(detail.fields.front().offset, detail.fields.front().size);
+    }
 
     // The structured page always shows the header information; the hex view the content
     toggle_button_->setEnabled(true);

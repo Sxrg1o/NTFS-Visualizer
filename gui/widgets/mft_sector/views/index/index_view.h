@@ -22,6 +22,7 @@ public:
 signals:
     void backRequested();
     void entryRequested(uint64_t entry_number);
+    void securityEntryRequested(uint32_t security_id);
 
 private slots:
     void onNodeSelected(const QModelIndex& current);
@@ -35,5 +36,7 @@ private:
     QFormLayout* general_info_layout_;
     NodeVisualizerWidget* node_visualizer_;
     QPushButton* open_entry_btn_;
+    QPushButton* open_sds_btn_;
     uint64_t selected_reference_ = 0;
+    uint32_t selected_security_id_ = 0;
 };

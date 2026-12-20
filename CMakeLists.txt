@@ -102,6 +102,7 @@ if(NTFS_BUILD_GUI)
         gui/widgets/mft_sector/mft_entries_panel.cpp gui/widgets/mft_sector/mft_entries_panel.h
         gui/widgets/mft_sector/mft_attributes_panel.cpp gui/widgets/mft_sector/mft_attributes_panel.h
         gui/widgets/mft_sector/views/attribute_view.cpp gui/widgets/mft_sector/views/attribute_view.h
+        gui/widgets/mft_sector/views/security_view.cpp gui/widgets/mft_sector/views/security_view.h
         gui/widgets/mft_sector/views/index/index_tree_model.cpp gui/widgets/mft_sector/views/index/index_tree_model.h
         gui/widgets/mft_sector/views/index/index_view.cpp gui/widgets/mft_sector/views/index/index_view.h
         gui/widgets/mft_sector/views/index/node_visualizer.cpp gui/widgets/mft_sector/views/index/node_visualizer.h

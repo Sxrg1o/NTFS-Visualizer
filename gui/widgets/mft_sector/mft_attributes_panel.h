@@ -22,6 +22,7 @@ public slots:
 signals:
     void attributeRequested(const logic::MFTEntrySummary& entry, const logic::AttributeSummary& attr);
     void structureRequested(const logic::MFTEntrySummary& entry);
+    void securityRequested(const logic::MFTEntrySummary& entry);
     void indexTreeRequested(const logic::MFTEntrySummary& entry, const QString& index_name);
 
 private:
@@ -33,4 +34,5 @@ private:
     QVBoxLayout* attributes_layout_;
     QVBoxLayout* index_layout_;
     QPushButton* view_entry_btn_;
+    QPushButton* security_btn_;
 };

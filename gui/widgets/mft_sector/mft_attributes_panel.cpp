@@ -45,7 +45,13 @@ MFTAttributesPanel::MFTAttributesPanel(QWidget* parent) : QWidget(parent) {
     layout->addWidget(header);
     layout->addWidget(title_);
     layout->addWidget(scroll, 1);
+    security_btn_ = createActionButton(tr("View Security (Owner and Permissions) →"));
+    connect(security_btn_, &QPushButton::clicked, this, [this] {
+        if (current_) emit securityRequested(*current_);
+    });
+
     layout->addWidget(view_entry_btn_);
+    layout->addWidget(security_btn_);
     layout->addWidget(index_frame);
 
     clearDetails();
@@ -93,6 +99,7 @@ void MFTAttributesPanel::displayForEntry(const logic::MFTEntrySummary& entry) {
         }
     }
     view_entry_btn_->show();
+    security_btn_->show();
 }
 
 void MFTAttributesPanel::clearDetails() {
@@ -101,4 +108,5 @@ void MFTAttributesPanel::clearDetails() {
     clearLayout(attributes_layout_);
     clearLayout(index_layout_);
     view_entry_btn_->hide();
+    security_btn_->hide();
 }
