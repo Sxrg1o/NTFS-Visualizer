@@ -349,6 +349,17 @@ static std::optional<Sid> parse_sid(const std::vector<uint8_t>& bytes, size_t of
     return sid;
 }
 
+bool ace_has_mask_and_sid(uint8_t type) {
+    switch (type) {
+        case ACE_ALLOWED: case ACE_DENIED: case ACE_AUDIT: case ACE_ALARM:
+        case ACE_ALLOWED_CALLBACK: case ACE_DENIED_CALLBACK: case ACE_AUDIT_CALLBACK: case ACE_ALARM_CALLBACK:
+        case ACE_MANDATORY_LABEL: case ACE_RESOURCE_ATTRIBUTE: case ACE_SCOPED_POLICY:
+            return true;
+        default:
+            return false;
+    }
+}
+
 static std::optional<std::vector<Ace>> parse_acl(const std::vector<uint8_t>& bytes, size_t offset) {
     ACLHead head;
     if (!StructReader::from_bytes(head, bytes, offset)) return std::nullopt;
@@ -365,8 +376,7 @@ static std::optional<std::vector<Ace>> parse_acl(const std::vector<uint8_t>& byt
         if (ace_head.size < sizeof(ACEHead) || ace_head.size > acl_end - ace_off) break;
         
         size_t ace_end = ace_off + ace_head.size;
-        // Later put this on ntfs_structures TODO
-        if (ace_head.type == 0x00 || ace_head.type == 0x01 || ace_head.type == 0x02) {
+        if (ace_has_mask_and_sid(ace_head.type)) {
             constexpr size_t mask_off = sizeof(ACEHead);
             constexpr size_t sid_off = sizeof(ACEHead) + sizeof(uint32_t);
             if (ace_head.size >= sid_off) {
@@ -386,7 +396,7 @@ static std::optional<std::vector<Ace>> parse_acl(const std::vector<uint8_t>& byt
     return aces;
 }
 
-std::optional<SecurityDescriptor> parse_security_descriptor(const std::vector<uint8_t>& bytes, size_t base = 0) {
+std::optional<SecurityDescriptor> parse_security_descriptor(const std::vector<uint8_t>& bytes, size_t base) {
     if (base > bytes.size()) return std::nullopt;
 
     SecurityDescHead header;
@@ -401,10 +411,10 @@ std::optional<SecurityDescriptor> parse_security_descriptor(const std::vector<ui
     if (header.group_offset != 0 && header.group_offset <= bytes.size() - base) {
         sd.group = parse_sid(bytes, base + header.group_offset, bytes.size());
     }
-    if ((header.control & 0x0004) && header.dacl_offset != 0 && header.dacl_offset <= bytes.size() - base) {
+    if ((header.control & SD_DACL_PRESENT) && header.dacl_offset != 0 && header.dacl_offset <= bytes.size() - base) {
         sd.dacl = parse_acl(bytes, base + header.dacl_offset);
     }
-    if ((header.control & 0x0004) && header.dacl_offset != 0 && header.dacl_offset <= bytes.size() - base) {
+    if ((header.control & SD_SACL_PRESENT) && header.sacl_offset != 0 && header.sacl_offset <= bytes.size() - base) {
         sd.sacl = parse_acl(bytes, base + header.sacl_offset);
     }
     return sd;
@@ -412,13 +422,13 @@ std::optional<SecurityDescriptor> parse_security_descriptor(const std::vector<ui
 
 std::optional<SecurityDescriptor> get_security_descriptor(FileSystemContext& context, MFTEntry& entry) {
     auto& image_meta = std::get<NTFSImage>(context.metadata);
-    MFTAttr* stdinf_attr = find_attribute(entry, ATTR_STDINF);
-    if (!stdinf_attr) return std::nullopt;
-
-    DataAttr stdinf_data = read_data_attribute(context, entry, *stdinf_attr);
-    StandardInfoAttr stdinf;
-    StructReader::from_bytes_flexible(stdinf, stdinf_data.resident_data);
-    uint32_t security_id = stdinf.security_id;
+    uint32_t security_id = 0;
+    if (MFTAttr* stdinf_attr = find_attribute(entry, ATTR_STDINF)) {
+        DataAttr stdinf_data = read_data_attribute(context, entry, *stdinf_attr);
+        StandardInfoAttr stdinf;
+        StructReader::from_bytes_flexible(stdinf, stdinf_data.resident_data);
+        security_id = stdinf.security_id;
+    }
     
     if (security_id != 0) {
         if (auto it = image_meta.security_tree.find(security_id); it != image_meta.security_tree.end()) {
@@ -427,11 +437,10 @@ std::optional<SecurityDescriptor> get_security_descriptor(FileSystemContext& con
             return parse_security_descriptor(stream, sizeof(SDSEntryHead));
         }
     }
-    // Its in 0x50
-    MFTAttr* security_attr = find_attribute(entry, ATTR_SECURITY_DESC);
-    if (!security_attr) return std::nullopt;
 
-    DataAttr security_data = read_data_attribute(context, entry, *security_attr);
+    bool found = false;
+    DataAttr security_data = read_full_data_attribute(context, entry, ATTR_SECURITY_DESC, "", &found);
+    if (!found) return std::nullopt;
     std::vector<uint8_t> sec_stream = read_data_portion(context, security_data, 0, security_data.logical_size);
     return parse_security_descriptor(sec_stream, 0);
 }

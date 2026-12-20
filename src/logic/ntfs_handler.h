@@ -44,6 +44,8 @@ public:
     std::unique_ptr<IndexTreeDisplayNode> index_tree(uint64_t entry_number, const std::string& name);
     // Owner and permissions of a file
     std::optional<SecurityDetail> security_detail(uint64_t entry_number);
+    // A $Secure:$SDS entry field by field, as an attribute of $Secure. nullopt if not in $SII
+    std::optional<AttributeDetail> sds_entry_detail(uint32_t security_id);
 
 private:
     NtfsHandler(const std::string& path, bool is_partition) : FsHandler(FSType::FS_NTFS, path, is_partition) {}

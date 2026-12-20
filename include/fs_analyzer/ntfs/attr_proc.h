@@ -43,6 +43,8 @@ std::vector<uint8_t> read_data_portion(FileSystemContext&, const DataAttr&, uint
 // Every attribute of a file: those of the base entry plus those stored in extension entries
 std::vector<LocatedAttr> collect_all_attributes(FileSystemContext&, MFTEntry& base);
 
+// False for object ACEs
+bool ace_has_mask_and_sid(uint8_t type);
 std::optional<SecurityDescriptor> parse_security_descriptor(const std::vector<uint8_t>&, size_t);
 // Get bytes from entry
 std::optional<SecurityDescriptor> get_security_descriptor(FileSystemContext&, MFTEntry&);

@@ -384,6 +384,27 @@ NTFS_STRUCT_BEGIN(SIDHead) {
     uint8_t authority[6];           // Big-endian
 } NTFS_STRUCT_END(SIDHead)
 
+// Security descriptor control
+constexpr uint16_t SD_DACL_PRESENT = 0x0004;
+constexpr uint16_t SD_SACL_PRESENT = 0x0010;
+
+// ACE types
+constexpr uint8_t ACE_ALLOWED = 0x00;
+constexpr uint8_t ACE_DENIED = 0x01;
+constexpr uint8_t ACE_AUDIT = 0x02;
+constexpr uint8_t ACE_ALARM = 0x03;
+constexpr uint8_t ACE_ALLOWED_OBJECT = 0x05;
+constexpr uint8_t ACE_DENIED_OBJECT = 0x06;
+constexpr uint8_t ACE_AUDIT_OBJECT = 0x07;
+constexpr uint8_t ACE_ALARM_OBJECT = 0x08;
+constexpr uint8_t ACE_ALLOWED_CALLBACK = 0x09;
+constexpr uint8_t ACE_DENIED_CALLBACK = 0x0A;
+constexpr uint8_t ACE_AUDIT_CALLBACK = 0x0D;
+constexpr uint8_t ACE_ALARM_CALLBACK = 0x0E;
+constexpr uint8_t ACE_MANDATORY_LABEL = 0x11;
+constexpr uint8_t ACE_RESOURCE_ATTRIBUTE = 0x12;
+constexpr uint8_t ACE_SCOPED_POLICY = 0x13;
+
 /**** Complete data structures for NTFS ****/
 
 struct MFTAttr {

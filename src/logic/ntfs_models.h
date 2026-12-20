@@ -41,6 +41,7 @@ struct AttributeField {
     uint32_t offset = 0;            // Relative to the start of the attribute content
     uint32_t size = 0;
     std::string description;
+    std::string group;              // Block the field belongs to
 };
 
 struct AttributeDetail {
@@ -103,6 +104,8 @@ struct AceDetail {
     std::string access;             // Summary: "Read & execute", "Special"...
     std::string rights;             // Every bit of the mask
     std::string flags;              // Inheritance and audit
+    std::string applies_to;
+    bool inherited = false;
 };
 
 struct AclDetail {
@@ -128,6 +131,7 @@ struct IndexTreeDisplayNode {
     std::string entry_length = "N/A";
     std::string stream_length = "N/A";
     int64_t file_reference = -1;    // MFT entry referenced by a directory entry (-1 if none)
+    int64_t security_id = -1;       // $SII/$SDH entry: descriptor it points to (-1 if none)
     IndexTreeDisplayNode* parent = nullptr;
     std::vector<std::unique_ptr<IndexTreeDisplayNode>> children;
 

@@ -116,23 +116,23 @@ AttributeSummary make_attribute_summary(FileSystemContext& context, const Locate
 
 /***** Security descriptor helpers *****/
 
-constexpr uint8_t ACE_MANDATORY_LABEL = 0x11;
-
 std::string ace_type_str(uint8_t type) {
     switch (type) {
-        case 0x00: return "Allow";
-        case 0x01: return "Deny";
-        case 0x02: return "Audit";
-        case 0x03: return "Alarm";
-        case 0x05: return "Allow (object)";
-        case 0x06: return "Deny (object)";
-        case 0x07: return "Audit (object)";
-        case 0x09: return "Allow (conditional)";
-        case 0x0A: return "Deny (conditional)";
-        case 0x0D: return "Audit (conditional)";
+        case ACE_ALLOWED: return "Allow";
+        case ACE_DENIED: return "Deny";
+        case ACE_AUDIT: return "Audit";
+        case ACE_ALARM: return "Alarm";
+        case ACE_ALLOWED_OBJECT: return "Allow (object)";
+        case ACE_DENIED_OBJECT: return "Deny (object)";
+        case ACE_AUDIT_OBJECT: return "Audit (object)";
+        case ACE_ALARM_OBJECT: return "Alarm (object)";
+        case ACE_ALLOWED_CALLBACK: return "Allow (conditional)";
+        case ACE_DENIED_CALLBACK: return "Deny (conditional)";
+        case ACE_AUDIT_CALLBACK: return "Audit (conditional)";
+        case ACE_ALARM_CALLBACK: return "Alarm (conditional)";
         case ACE_MANDATORY_LABEL: return "Integrity label";
-        case 0x12: return "Resource attribute";
-        case 0x13: return "Central policy";
+        case ACE_RESOURCE_ATTRIBUTE: return "Resource attribute";
+        case ACE_SCOPED_POLICY: return "Central policy";
         default: return "Unknown (" + hex(type, 2) + ")";
     }
 }
@@ -147,8 +147,8 @@ std::string ace_flags_str(uint8_t flags) {
 
 std::string control_str(uint16_t control) {
     static const FlagNames names = {
-        {0x0001, "Owner defaulted"}, {0x0002, "Group defaulted"}, {0x0004, "DACL present"},
-        {0x0008, "DACL defaulted"}, {0x0010, "SACL present"}, {0x0020, "SACL defaulted"},
+        {0x0001, "Owner defaulted"}, {0x0002, "Group defaulted"}, {SD_DACL_PRESENT, "DACL present"},
+        {0x0008, "DACL defaulted"}, {SD_SACL_PRESENT, "SACL present"}, {0x0020, "SACL defaulted"},
         {0x0100, "DACL inherit required"}, {0x0200, "SACL inherit required"},
         {0x0400, "DACL auto-inherited"}, {0x0800, "SACL auto-inherited"},
         {0x1000, "DACL protected"}, {0x2000, "SACL protected"},
@@ -231,15 +231,36 @@ AccountDetail account(const Sid& sid) {
     return {text, sid_name(text)};
 }
 
+std::string account_str(const AccountDetail& account) {
+    return account.name.empty() ? account.sid : account.name + " (" + account.sid + ")";
+}
+
+std::string applies_to_str(uint8_t flags, bool is_directory) {
+    const bool files = flags & 0x01, folders = flags & 0x02, inherit_only = flags & 0x08;
+    if (!is_directory) return inherit_only ? "Nothing (inherit only)" : "This file";
+    std::string text;
+    if (!files && !folders) return inherit_only ? "Nothing (inherit only)" : "This folder only";
+    if (inherit_only) text = files && folders ? "Subfolders and files only" : folders ? "Subfolders only" : "Files only";
+    else text = files && folders ? "This folder, subfolders and files" : folders ? "This folder and subfolders"
+                                                                                  : "This folder and files";
+    if (flags & 0x04) text += " (one level)";
+    return text;
+}
+
 AclDetail describe_acl(const std::vector<Ace>& acl, bool is_directory) {
     AclDetail detail;
     detail.present = true;
     for (const Ace& ace : acl) {
         const bool is_label = ace.type == ACE_MANDATORY_LABEL;
-        detail.entries.push_back({ace_type_str(ace.type), account(ace.sid),
-                                  is_label ? "Policy" : access_str(ace.mask),
-                                  is_label ? label_policy_str(ace.mask) : rights_str(ace.mask, is_directory),
-                                  ace_flags_str(ace.flags)});
+        AceDetail entry;
+        entry.type = ace_type_str(ace.type);
+        entry.account = account(ace.sid);
+        entry.access = is_label ? "Policy" : access_str(ace.mask);
+        entry.rights = is_label ? label_policy_str(ace.mask) : rights_str(ace.mask, is_directory);
+        entry.flags = ace_flags_str(ace.flags);
+        entry.applies_to = applies_to_str(ace.flags, is_directory);
+        entry.inherited = ace.flags & 0x10;
+        detail.entries.push_back(std::move(entry));
     }
     return detail;
 }
@@ -257,6 +278,110 @@ SecurityDetail describe_security(const SecurityDescriptor& descriptor, bool is_d
     if (descriptor.sacl) detail.sacl = describe_acl(*descriptor.sacl, is_directory);
     if (detail.sacl.entries.empty()) detail.sacl.note = "Nothing is audited";
     return detail;
+}
+
+void add_descriptor_fields(std::vector<AttributeField>& fields, const std::vector<uint8_t>& d, size_t base,
+                           uint64_t shift) {
+    const size_t first = fields.size();
+    std::string group;
+    auto has = [&](size_t offset, size_t size) { return offset <= d.size() && size <= d.size() - offset; };
+    auto add = [&](const std::string& name, const std::string& value, size_t offset, size_t size, const std::string& desc) {
+        if (has(offset, size)) {
+            fields.push_back({name, value, static_cast<uint32_t>(offset + shift), static_cast<uint32_t>(size), desc, group});
+        }
+    };
+    auto u16 = [&](size_t o) -> uint32_t { return has(o, 2) ? StructReader::u16(d.data() + o) : 0; };
+    auto u32 = [&](size_t o) -> uint32_t { return has(o, 4) ? StructReader::u32(d.data() + o) : 0; };
+
+    // Sub-authorities past `end` are left out
+    auto sid_at = [&](size_t o, size_t end) {
+        Sid sid;
+        if (!has(o, sizeof(SIDHead))) return sid;
+        sid.revision = d[o];
+        for (size_t i = 0; i < 6; i++) sid.authority = (sid.authority << 8) | d[o + 2 + i];
+        for (size_t i = 0, sub = o + 8; i < d[o + 1] && sub + 4 <= end && has(sub, 4); i++, sub += 4) {
+            sid.sub_authorities.push_back(u32(sub));
+        }
+        return sid;
+    };
+    auto add_sid = [&](size_t o, const Sid& sid) {
+        add("sid_revision", std::to_string(sid.revision), o, 1, "SID revision");
+        add("sub_authority_count", std::to_string(has(o + 1, 1) ? d[o + 1] : 0), o + 1, 1, "Number of sub-authorities");
+        add("authority", std::to_string(sid.authority), o + 2, 6, "Identifier authority (big-endian)");
+        for (size_t i = 0; i < sid.sub_authorities.size(); i++) {
+            const bool last = i + 1 == sid.sub_authorities.size();
+            add("sub_authority[" + std::to_string(i) + "]", std::to_string(sid.sub_authorities[i]), o + 8 + 4 * i, 4,
+                last && sid.sub_authorities.size() > 1 ? "Relative ID (RID)" : "Sub-authority");
+        }
+    };
+    auto add_acl = [&](const std::string& label, size_t o) {
+        if (!has(o, sizeof(ACLHead))) return;
+        const size_t size = u16(o + 2), count = u16(o + 4);
+        group = label + " header";
+        add("acl_revision", std::to_string(d[o]), o, 1, "ACL revision");
+        add("padding", hex(d[o + 1], 2), o + 1, 1, "Unused");
+        add("acl_size", bytes_str(size), o + 2, 2, "Size of the list, header included");
+        add("ace_count", std::to_string(count), o + 4, 2, "Number of ACEs");
+        add("padding", hex(u16(o + 6), 4), o + 6, 2, "Unused");
+
+        const size_t end = std::min(d.size(), o + size);
+        size_t a = o + sizeof(ACLHead);
+        for (size_t i = 0; i < count && a + sizeof(ACEHead) <= end; i++) {
+            const uint8_t type = d[a];
+            const size_t ace_size = u16(a + 2);
+            if (ace_size < sizeof(ACEHead) || ace_size > end - a) break;
+            const size_t sid_off = a + sizeof(ACEHead) + 4;
+            const bool simple = ace_has_mask_and_sid(type) && ace_size >= sid_off - a + sizeof(SIDHead);
+            const Sid sid = simple ? sid_at(sid_off, a + ace_size) : Sid{};
+
+            group = label + " ACE " + std::to_string(i + 1) + ": " + ace_type_str(type);
+            if (simple) group += " · " + account_str(account(sid));
+            add("ace_type", ace_type_str(type), a, 1, "ACE type");
+            add("ace_flags", ace_flags_str(d[a + 1]), a + 1, 1, "Inheritance and audit flags");
+            add("ace_size", bytes_str(ace_size), a + 2, 2, "Size of the ACE, header included");
+            if (simple) {
+                const uint32_t mask = u32(a + 4);
+                add("mask", type == ACE_MANDATORY_LABEL ? label_policy_str(mask) : hex(mask, 8) + " (" + access_str(mask) + ")",
+                    a + 4, 4, type == ACE_MANDATORY_LABEL ? "Integrity policy" : "Access mask");
+                add_sid(sid_off, sid);
+                const size_t sid_end = sid_off + 8 + 4 * sid.sub_authorities.size();
+                if (sid_end < a + ace_size) add("extra_data", bytes_str(a + ace_size - sid_end), sid_end,
+                                                a + ace_size - sid_end, "Condition or attribute data (not decoded)");
+            } else {
+                add("content", bytes_str(ace_size - sizeof(ACEHead)), a + sizeof(ACEHead), ace_size - sizeof(ACEHead),
+                    "Object ACE: flags, GUIDs and SID (not decoded)");
+            }
+            a += ace_size;
+        }
+    };
+
+    if (!has(base, sizeof(SecurityDescHead))) return;
+    SecurityDescHead head{};
+    StructReader::from_bytes(head, d, base);
+    auto offset_str = [](uint32_t offset) { return offset ? std::to_string(offset) : std::string("0 (none)"); };
+    group = "Security descriptor header";
+    add("revision", std::to_string(head.revision), base, 1, "Descriptor revision");
+    add("padding", hex(head.padding, 2), base + 1, 1, "Unused");
+    add("control", control_str(head.control), base + 2, 2, "Control flags");
+    add("owner_offset", offset_str(head.owner_offset), base + 4, 4, "Offset of the owner SID");
+    add("group_offset", offset_str(head.group_offset), base + 8, 4, "Offset of the group SID");
+    add("sacl_offset", offset_str(head.sacl_offset), base + 12, 4, "Offset of the SACL (audit)");
+    add("dacl_offset", offset_str(head.dacl_offset), base + 16, 4, "Offset of the DACL (permissions)");
+
+    const size_t limit = d.size() - base;
+    for (const auto& [label, offset] : {std::pair<std::string, uint32_t>{"Owner", head.owner_offset},
+                                        std::pair<std::string, uint32_t>{"Group", head.group_offset}}) {
+        if (offset == 0 || offset >= limit) continue;
+        const Sid sid = sid_at(base + offset, d.size());
+        group = label + " · " + account_str(account(sid));
+        add_sid(base + offset, sid);
+    }
+    if ((head.control & SD_SACL_PRESENT) && head.sacl_offset && head.sacl_offset < limit) add_acl("SACL", base + head.sacl_offset);
+    if ((head.control & SD_DACL_PRESENT) && head.dacl_offset && head.dacl_offset < limit) add_acl("DACL", base + head.dacl_offset);
+
+    // disk order
+    std::stable_sort(fields.begin() + static_cast<std::ptrdiff_t>(first), fields.end(),
+                     [](const AttributeField& a, const AttributeField& b) { return a.offset < b.offset; });
 }
 
 } // namespace
@@ -453,7 +578,7 @@ std::vector<AttributeField> NtfsHandler::parse_fields(uint32_t type, const std::
     const size_t n = d.size();
     auto has = [&](size_t offset, size_t size) { return offset + size <= n; };
     auto add = [&](const std::string& name, const std::string& value, uint32_t offset, uint32_t size, const std::string& desc) {
-        if (has(offset, size)) fields.push_back({name, value, offset, size, desc});
+        if (has(offset, size)) fields.push_back({name, value, offset, size, desc, ""});
     };
     auto u8 = [&](size_t o) -> uint64_t { return has(o, 1) ? d[o] : 0; };
     auto u16 = [&](size_t o) -> uint64_t { return has(o, 2) ? StructReader::u16(d.data() + o) : 0; };
@@ -529,6 +654,10 @@ std::vector<AttributeField> NtfsHandler::parse_fields(uint32_t type, const std::
         break;
     }
 
+    case ATTR_SECURITY_DESC:
+        add_descriptor_fields(fields, d, 0, 0);
+        break;
+
     default:
         break;
     }
@@ -541,10 +670,11 @@ AttributeDetail NtfsHandler::parsed_attribute_detail(uint64_t /*entry_number*/, 
     detail.total_size = attr.data_size;
 
     static const std::vector<uint32_t> parsed_types = {ATTR_STDINF, ATTR_FILENAME, ATTR_VOLUME_NAME,
-                                                       ATTR_VOLUME_INFO, ATTR_OBJECTID, ATTR_INDEX_ROOT};
+                                                       ATTR_VOLUME_INFO, ATTR_OBJECTID, ATTR_INDEX_ROOT,
+                                                       ATTR_SECURITY_DESC};
     if (std::find(parsed_types.begin(), parsed_types.end(), attr.type_code) == parsed_types.end()) return detail;
 
-    // All these attributes are small and resident: read them whole
+    // All these attributes are small (a descriptor is under 64 KiB): read them whole
     std::vector<uint8_t> data = raw_attribute_bytes(attr.mft_entry, attr.type_code, attr.attr_id, 0, 64 * 1024);
     std::lock_guard<std::mutex> lock(mutex_);
     detail.fields = parse_fields(attr.type_code, data);
@@ -629,6 +759,55 @@ std::optional<SecurityDetail> NtfsHandler::security_detail(uint64_t entry_number
     } else {
         detail.source = "$SECURITY_DESCRIPTOR attribute of the file";
     }
+    return detail;
+}
+
+std::optional<AttributeDetail> NtfsHandler::sds_entry_detail(uint32_t security_id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto& meta = std::get<NTFSImage>(context_->metadata);
+    const auto it = meta.security_tree.find(security_id);
+    if (it == meta.security_tree.end()) return std::nullopt;
+    const SDSEntryHead& location = it->second;
+
+    MFTEntry secure = read_mft_entry(*context_, MDF_SECURE);
+    if (!secure.valid) return std::nullopt;
+    AttributeDetail detail;
+    bool found = false;
+    for (const LocatedAttr& located : collect_all_attributes(*context_, secure)) {
+        if (located.attr.header.type == ATTR_DATA && located.attr.name == "$SDS") {
+            detail.summary = make_attribute_summary(*context_, located);
+            found = true;
+            break;
+        }
+    }
+    if (!found) return std::nullopt;
+    detail.total_size = meta.security_descriptors.logical_size;
+
+    // Offsets are those of the whole $SDS stream, like the hex view
+    const std::vector<uint8_t> bytes = read_data_portion(*context_, meta.security_descriptors, location.offset, location.size);
+    const auto offset = static_cast<uint32_t>(location.offset);
+    const std::string header = "$SDS entry header";
+    SDSEntryHead head{};
+    if (StructReader::from_bytes(head, bytes)) {
+        detail.fields.push_back({"hash", hex(head.hash, 8), offset, 4, "Hash of the descriptor", header});
+        detail.fields.push_back({"security_id", std::to_string(head.sec_id), offset + 4, 4, "Security ID", header});
+        detail.fields.push_back({"offset", group_digits(head.offset), offset + 8, 8, "Offset of this entry in $SDS", header});
+        detail.fields.push_back({"size", bytes_str(head.size), offset + 16, 4, "Size of this entry, header included", header});
+    }
+    add_descriptor_fields(detail.fields, bytes, sizeof(SDSEntryHead), location.offset);
+
+    // Every entry is written twice: the copy is 256 KiB later
+    constexpr uint64_t SDS_MIRROR_DISTANCE = 0x40000;
+    const std::vector<uint8_t> mirror = read_data_portion(*context_, meta.security_descriptors,
+                                                          location.offset + SDS_MIRROR_DISTANCE, location.size);
+    if (!bytes.empty() && mirror.size() == bytes.size()) {
+        size_t differ = 0;
+        for (size_t i = 0; i < bytes.size(); i++) differ += bytes[i] != mirror[i];
+        detail.fields.push_back({"mirror", differ ? "Differs in " + bytes_str(differ) : "Identical",
+                                 static_cast<uint32_t>(location.offset + SDS_MIRROR_DISTANCE),
+                                 static_cast<uint32_t>(bytes.size()), "Copy of this entry", "Mirror copy"});
+    }
+    detail.structured = !detail.fields.empty();
     return detail;
 }
 
@@ -717,6 +896,14 @@ std::unique_ptr<IndexTreeDisplayNode> NtfsHandler::index_tree(uint64_t entry_num
                 entry_node->display_text = key_text;
                 entry_node->details.push_back({"Key", hex_bytes(e.content.data(), e.content.size(), 64)});
                 entry_node->details.push_back({"Data", hex_bytes(e.data.data(), e.data.size(), 64)});
+                SDSEntryHead location{};
+                if ((root.name == "$SII" || root.name == "$SDH") && StructReader::from_bytes(location, e.data)) {
+                    entry_node->details.push_back({"Hash", hex(location.hash, 8)});
+                    entry_node->details.push_back({"Security ID", std::to_string(location.sec_id)});
+                    entry_node->details.push_back({"Offset in $SDS", group_digits(location.offset)});
+                    entry_node->details.push_back({"Descriptor Size", bytes_str(location.size)});
+                    entry_node->security_id = location.sec_id;
+                }
             }
             if (e.head.flags & IDX_SUBNODE) entry_node->details.push_back({"Child VCN", std::to_string(e.child_vcn)});
 
