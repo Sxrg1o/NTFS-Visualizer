@@ -158,6 +158,24 @@ IdxRoot get_index(FileSystemContext& context, uint64_t entry_number, const std::
     return root;
 }
 
+static std::optional<uint64_t> find_in_node(const IdxNode& node, const std::string& name) {
+    for (const IdxEntry& entry : node.entries) {
+        const bool has_key = !(entry.head.flags & IDX_LAST);
+        if (has_key && get_file_name_from_idxentry(entry.content) == name) {
+            return StructReader::u48(entry.head.file_ref);
+        }
+        if (entry.child) {
+            if (auto found = find_in_node(*entry.child, name)) return found;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<uint64_t> find_in_index(const IdxRoot& root, const std::string& name) {
+    if (!root.found) return std::nullopt;
+    return find_in_node(root.node, name);
+}
+
 std::string get_file_name_from_idxentry(const std::vector<uint8_t>& content) {
     FileNameAttr file_name_struct;
     if (!StructReader::from_bytes(file_name_struct, content)) {

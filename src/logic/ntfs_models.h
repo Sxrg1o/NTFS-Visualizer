@@ -124,6 +124,41 @@ struct SecurityDetail {
     AclDetail sacl;                 // What is audited, and the integrity label
 };
 
+struct UsnJournalInfo {
+    bool present = false;           // Volume has $Extend/$UsnJrnl
+    uint64_t entry_number = 0;
+    std::vector<std::pair<std::string, std::string>> details;
+    std::vector<std::string> warnings;
+    uint64_t data_start = 0;        // First page of $J with data (no sparse)
+    uint64_t data_end = 0;
+    uint64_t page_count = 0;
+};
+
+struct UsnRecordSummary {
+    uint64_t offset = 0;            // In $J
+    uint64_t usn = 0;
+    std::string time;
+    std::string name;
+    uint64_t file_entry = 0;
+    uint16_t file_sequence = 0;
+    uint64_t parent_entry = 0;
+    uint16_t parent_sequence = 0;
+    uint32_t reason = 0;
+    std::string reasons;            // "File create, Close"
+    std::string attributes;
+    bool is_directory = false;
+    bool purged = false;            // Before the lowest valid USN
+    bool usn_mismatch = false;      // Its USN is not its offset in $J
+};
+
+struct UsnJournalPage {
+    uint64_t page = 0;
+    uint64_t page_count = 0;
+    uint64_t start = 0;             // Bytes of $J covered by the page
+    uint64_t end = 0;
+    std::vector<UsnRecordSummary> records;
+};
+
 struct IndexTreeDisplayNode {
     std::string type_name;          // ROOT, NODE, ENTRY
     std::string display_text;

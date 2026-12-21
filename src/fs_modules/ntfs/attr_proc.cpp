@@ -101,6 +101,18 @@ std::vector<DataRun> decode_runlist(const uint8_t* data, size_t size, uint64_t v
     return runs;
 }
 
+uint64_t next_allocated_offset(const DataAttr& attr, uint64_t offset, uint64_t cluster_size) {
+    if (attr.is_resident) return std::min(offset, attr.logical_size);
+    for (const DataRun& run : attr.runs) {
+        if (run.is_sparse) continue;
+        const uint64_t start = run.vcn_start * cluster_size;
+        const uint64_t end = start + run.cluster_count * cluster_size;
+        if (end <= offset) continue;
+        return std::min(std::max(start, offset), attr.logical_size);
+    }
+    return attr.logical_size;
+}
+
 /*****  Looking for attributes  *****/
 
 MFTAttr* find_attribute(MFTEntry& entry, uint32_t type) {
@@ -443,6 +455,38 @@ std::optional<SecurityDescriptor> get_security_descriptor(FileSystemContext& con
     if (!found) return std::nullopt;
     std::vector<uint8_t> sec_stream = read_data_portion(context, security_data, 0, security_data.logical_size);
     return parse_security_descriptor(sec_stream, 0);
+}
+
+/***** UsnJrnl *****/
+
+std::vector<UsnRecord> get_usnjrnl_entries(FileSystemContext& context, uint64_t offset, uint64_t size) {
+    const auto& image_meta = std::get<NTFSImage>(context.metadata);
+    const DataAttr& journal = image_meta.j_usnjrnl;
+    std::vector<UsnRecord> records;
+
+    const std::vector<uint8_t> buffer = read_data_portion(context, journal, offset, size + USN_MAX_RECORD);
+    size_t pos = 0;
+    while (pos < size && pos + sizeof(UsnRecordHead) <= buffer.size()) {
+        UsnRecordHead head;
+        StructReader::from_bytes(head, buffer, pos);
+
+        const bool valid = head.length >= sizeof(UsnRecordHead) && head.length <= USN_MAX_RECORD &&
+            head.length % 8 == 0 && head.length <= buffer.size() - pos && head.major_version == 2;
+        if (!valid) {
+            pos += 8;
+            continue;
+        }
+
+        UsnRecord record;
+        record.head = head;
+        record.offset = offset + pos;
+        if (head.name_offset >= sizeof(UsnRecordHead) && head.name_offset + head.name_length <= head.length) {
+            record.name = utils::utf16le_to_utf8(buffer.data() + pos + head.name_offset, head.name_length);
+        }
+        records.push_back(std::move(record));
+        pos += head.length;
+    }
+    return records;
 }
 
 /*****  Names  *****/

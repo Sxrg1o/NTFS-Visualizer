@@ -47,6 +47,15 @@ public:
     // A $Secure:$SDS entry field by field, as an attribute of $Secure. nullopt if not in $SII
     std::optional<AttributeDetail> sds_entry_detail(uint32_t security_id);
 
+    // $Extend/$UsnJrnl: its $Max values and where its records are
+    UsnJournalInfo usn_journal_info();
+    // Records of one page of $J (pages of USN_JOURNAL_PAGE_SIZE bytes from data_start)
+    UsnJournalPage usn_journal_page(uint64_t page);
+    // The record at `offset` of $J field by field, as an attribute of $UsnJrnl
+    std::optional<AttributeDetail> usn_record_detail(uint64_t offset);
+
+    static constexpr uint64_t USN_JOURNAL_PAGE_SIZE = 16 * ntfs::USN_PAGE_SIZE;
+
 private:
     NtfsHandler(const std::string& path, bool is_partition) : FsHandler(FSType::FS_NTFS, path, is_partition) {}
     MFTEntrySummary build_summary(ntfs::MFTEntry& entry);

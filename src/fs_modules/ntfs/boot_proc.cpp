@@ -242,6 +242,24 @@ static void load_secure(FileSystemContext& context) {
     if (sii.found) collect_security_index(sii.node, image_meta.security_tree);
 }
 
+static void load_journal(FileSystemContext& context) {
+    auto& image_meta = std::get<NTFSImage>(context.metadata);
+    image_meta.usn_journal_entry = 0;
+    image_meta.j_usnjrnl = {};
+    image_meta.usn_max = {};
+
+    const IdxRoot extend = get_index(context, MDF_EXTEND, "$I30");
+    const std::optional<uint64_t> number = find_in_index(extend, "$UsnJrnl");
+    if (!number) return;
+    MFTEntry journal = read_mft_entry(context, *number);
+    if (!journal.valid) return;
+
+    image_meta.usn_journal_entry = *number;
+    image_meta.j_usnjrnl = read_full_data_attribute(context, journal, ATTR_DATA, "$J");
+    const DataAttr max = read_full_data_attribute(context, journal, ATTR_DATA, "$Max");
+    StructReader::from_bytes(image_meta.usn_max, read_data_portion(context, max, 0, sizeof(UsnMax)));
+}
+
 bool initialize(FileSystemContext& context, std::string* error) {
     if (!read_boot_sector(context, error)) return false;
     if (!load_mft(context, error)) return false;
@@ -249,6 +267,7 @@ bool initialize(FileSystemContext& context, std::string* error) {
     get_attr_def_info(context);
     load_cluster_maps(context);
     load_secure(context);
+    load_journal(context);
     return true;
 }
 

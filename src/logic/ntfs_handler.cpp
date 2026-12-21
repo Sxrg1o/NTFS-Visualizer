@@ -53,6 +53,7 @@ std::string file_flags_str(uint32_t flags) {
         {STDINF_TEMPORARY, "Temporary"}, {STDINF_SPARSE_FILE, "Sparse"}, {STDINF_REPARSE_POINT, "Reparse point"},
         {STDINF_COMPRESSED, "Compressed"}, {STDINF_OFFLINE, "Offline"},
         {STDINF_NOT_CONTENT_INDEXED, "Not content indexed"}, {STDINF_ENCRYPTED, "Encrypted"},
+        {0x8000, "Integrity stream"}, {0x10000, "Virtual"}, {0x20000, "No scrub data"},
         {0x10000000, "Directory"}, {0x20000000, "Index view"},
     };
     return flags_str(flags, 8, names);
@@ -382,6 +383,108 @@ void add_descriptor_fields(std::vector<AttributeField>& fields, const std::vecto
     // disk order
     std::stable_sort(fields.begin() + static_cast<std::ptrdiff_t>(first), fields.end(),
                      [](const AttributeField& a, const AttributeField& b) { return a.offset < b.offset; });
+}
+
+/***** USN journal helpers *****/
+
+constexpr uint32_t USN_FILE_ATTRIBUTE_DIRECTORY = 0x10;
+
+const FlagNames& usn_reason_names() {
+    static const FlagNames names = {
+        {0x00000001, "Data overwrite"}, {0x00000002, "Data extend"}, {0x00000004, "Data truncation"},
+        {0x00000010, "Named data overwrite"}, {0x00000020, "Named data extend"},
+        {0x00000040, "Named data truncation"}, {0x00000100, "File create"}, {0x00000200, "File delete"},
+        {0x00000400, "EA change"}, {0x00000800, "Security change"}, {0x00001000, "Rename old name"},
+        {0x00002000, "Rename new name"}, {0x00004000, "Indexable change"}, {0x00008000, "Basic info change"},
+        {0x00010000, "Hard link change"}, {0x00020000, "Compression change"},
+        {0x00040000, "Encryption change"}, {0x00080000, "Object ID change"},
+        {0x00100000, "Reparse point change"}, {0x00200000, "Stream change"},
+        {0x00400000, "Transacted change"}, {0x00800000, "Integrity change"},
+        {0x01000000, "Desired storage class change"}, {0x80000000, "Close"},
+    };
+    return names;
+}
+
+std::string usn_source_str(uint32_t source) {
+    static const FlagNames names = {
+        {0x1, "Data management"}, {0x2, "Auxiliary data"}, {0x4, "Replication management"},
+        {0x8, "Client replication management"},
+    };
+    return source ? flags_str(source, 8, names) : "0x00000000 (made by a user or application)";
+}
+
+std::string usn_attributes_str(uint32_t attributes) {
+    std::string text = file_flags_str(attributes);
+    if (attributes & USN_FILE_ATTRIBUTE_DIRECTORY) {
+        text = text.find('(') == std::string::npos ? text + " (Directory)" : text.insert(text.find('(') + 1, "Directory, ");
+    }
+    return text;
+}
+
+UsnRecordSummary usn_summary(const UsnRecord& record, uint64_t lowest_valid_usn) {
+    const UsnRecordHead& head = record.head;
+    UsnRecordSummary summary;
+    summary.offset = record.offset;
+    summary.usn = head.usn;
+    summary.time = filetime_str(head.timestamp);
+    summary.name = record.name;
+    summary.file_entry = StructReader::u48(head.file_ref);
+    summary.file_sequence = head.file_seq;
+    summary.parent_entry = StructReader::u48(head.parent_ref);
+    summary.parent_sequence = head.parent_seq;
+    summary.reason = head.reason;
+    summary.reasons = flag_names(head.reason, usn_reason_names());
+    if (summary.reasons.empty()) summary.reasons = hex(head.reason, 8);
+    summary.attributes = usn_attributes_str(head.file_attributes);
+    summary.is_directory = head.file_attributes & USN_FILE_ATTRIBUTE_DIRECTORY;
+    summary.purged = head.usn < lowest_valid_usn;
+    summary.usn_mismatch = head.usn != record.offset;
+    return summary;
+}
+
+std::vector<AttributeField> usn_record_fields(const std::vector<uint8_t>& d, uint64_t shift) {
+    std::vector<AttributeField> fields;
+    UsnRecordHead head{};
+    if (!StructReader::from_bytes(head, d)) return fields;
+    auto add = [&](const std::string& name, const std::string& value, size_t offset, size_t size,
+                   const std::string& desc, const std::string& group) {
+        if (offset + size <= d.size()) {
+            fields.push_back({name, value, static_cast<uint32_t>(shift + offset), static_cast<uint32_t>(size), desc, group});
+        }
+    };
+    const std::string header = "USN record header (version " + std::to_string(head.major_version) + "." +
+                               std::to_string(head.minor_version) + ")";
+    add("record_length", bytes_str(head.length), 0, 4, "Size of the record, name included", header);
+    add("major_version", std::to_string(head.major_version), 4, 2, "Major version (2: 64-bit file references)", header);
+    add("minor_version", std::to_string(head.minor_version), 6, 2, "Minor version", header);
+    add("file_reference", mft_ref_str(StructReader::u64(d.data() + 8)), 8, 8, "MFT entry of the file", header);
+    add("parent_reference", mft_ref_str(StructReader::u64(d.data() + 16)), 16, 8, "MFT entry of its directory", header);
+    add("usn", group_digits(head.usn), 24, 8, "Update sequence number (offset of the record in $J)", header);
+    add("timestamp", filetime_str(head.timestamp), 32, 8, "When the change was recorded", header);
+    add("reason", flags_str(head.reason, 8, usn_reason_names()), 40, 4, "What changed", header);
+    add("source_info", usn_source_str(head.source_info), 44, 4, "Who made the change", header);
+    add("security_id", std::to_string(head.security_id), 48, 4, "Security ID (index into $Secure)", header);
+    add("file_attributes", usn_attributes_str(head.file_attributes), 52, 4, "File attributes", header);
+    add("name_length", bytes_str(head.name_length), 56, 2, "Length of the name", header);
+    add("name_offset", std::to_string(head.name_offset), 58, 2, "Offset of the name", header);
+
+    const size_t name_end = static_cast<size_t>(head.name_offset) + head.name_length;
+    if (head.name_offset >= sizeof(UsnRecordHead) && name_end <= d.size() && name_end <= head.length) {
+        add("name", utils::utf16le_to_utf8(d.data() + head.name_offset, head.name_length), head.name_offset,
+            head.name_length, "File name (UTF-16)", "Name");
+        if (name_end < head.length) add("padding", bytes_str(head.length - name_end), name_end, head.length - name_end,
+                                        "Up to a multiple of 8 bytes", "Name");
+    }
+    return fields;
+}
+
+std::optional<AttributeSummary> stream_summary(FileSystemContext& context, uint64_t entry_number, const std::string& name) {
+    MFTEntry entry = read_mft_entry(context, entry_number);
+    if (!entry.valid) return std::nullopt;
+    for (const LocatedAttr& located : collect_all_attributes(context, entry)) {
+        if (located.attr.header.type == ATTR_DATA && located.attr.name == name) return make_attribute_summary(context, located);
+    }
+    return std::nullopt;
 }
 
 } // namespace
@@ -769,18 +872,10 @@ std::optional<AttributeDetail> NtfsHandler::sds_entry_detail(uint32_t security_i
     if (it == meta.security_tree.end()) return std::nullopt;
     const SDSEntryHead& location = it->second;
 
-    MFTEntry secure = read_mft_entry(*context_, MDF_SECURE);
-    if (!secure.valid) return std::nullopt;
+    const auto sds = stream_summary(*context_, MDF_SECURE, "$SDS");
+    if (!sds) return std::nullopt;
     AttributeDetail detail;
-    bool found = false;
-    for (const LocatedAttr& located : collect_all_attributes(*context_, secure)) {
-        if (located.attr.header.type == ATTR_DATA && located.attr.name == "$SDS") {
-            detail.summary = make_attribute_summary(*context_, located);
-            found = true;
-            break;
-        }
-    }
-    if (!found) return std::nullopt;
+    detail.summary = *sds;
     detail.total_size = meta.security_descriptors.logical_size;
 
     // Offsets are those of the whole $SDS stream, like the hex view
@@ -807,6 +902,80 @@ std::optional<AttributeDetail> NtfsHandler::sds_entry_detail(uint32_t security_i
                                  static_cast<uint32_t>(location.offset + SDS_MIRROR_DISTANCE),
                                  static_cast<uint32_t>(bytes.size()), "Copy of this entry", "Mirror copy"});
     }
+    detail.structured = !detail.fields.empty();
+    return detail;
+}
+
+/***** USN journal *****/
+
+UsnJournalInfo NtfsHandler::usn_journal_info() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto& meta = std::get<NTFSImage>(context_->metadata);
+    UsnJournalInfo info;
+    info.present = meta.usn_journal_entry != 0;
+    if (!info.present) return info;
+    info.entry_number = meta.usn_journal_entry;
+
+    const DataAttr& journal = meta.j_usnjrnl;
+    const UsnMax& max = meta.usn_max;
+    // Records never cross a page, so a page start is always the start of a record
+    const uint64_t first = next_allocated_offset(journal, 0, meta.cluster_size);
+    info.data_start = first - first % USN_PAGE_SIZE;
+    info.data_end = journal.logical_size;
+    if (info.data_end > info.data_start) {
+        info.page_count = (info.data_end - info.data_start + USN_JOURNAL_PAGE_SIZE - 1) / USN_JOURNAL_PAGE_SIZE;
+    }
+
+    info.details = {
+        {"MFT Entry", std::to_string(info.entry_number)},
+        {"Journal ID", hex(max.usn_journal_id, 16)},
+        {"Maximum Size", bytes_str(max.max_size)},
+        {"Allocation Delta", bytes_str(max.alloc_delta)},
+        {"Lowest Valid USN", group_digits(max.lowest_valid_usn)},
+        {"$J Size", bytes_str(journal.logical_size)},
+        {"Purged (sparse)", bytes_str(info.data_start)},
+        {"Records Area", bytes_str(info.data_end - std::min(info.data_end, info.data_start))},
+    };
+    if (meta.volume_info.flags & VOL_DELETE_USN) {
+        info.warnings.push_back("The volume says the journal was being deleted (DELETE_USN): its records may be incomplete.");
+    }
+    if (journal.logical_size == 0) info.warnings.push_back("The journal has no records ($J is empty or missing).");
+    return info;
+}
+
+UsnJournalPage NtfsHandler::usn_journal_page(uint64_t page) {
+    const UsnJournalInfo info = usn_journal_info();
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto& meta = std::get<NTFSImage>(context_->metadata);
+    UsnJournalPage result;
+    result.page = page;
+    result.page_count = info.page_count;
+    if (page >= info.page_count) return result;
+
+    result.start = info.data_start + page * USN_JOURNAL_PAGE_SIZE;
+    result.end = std::min(info.data_end, result.start + USN_JOURNAL_PAGE_SIZE);
+    for (const UsnRecord& record : get_usnjrnl_entries(*context_, result.start, result.end - result.start)) {
+        result.records.push_back(usn_summary(record, meta.usn_max.lowest_valid_usn));
+    }
+    return result;
+}
+
+std::optional<AttributeDetail> NtfsHandler::usn_record_detail(uint64_t offset) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto& meta = std::get<NTFSImage>(context_->metadata);
+    if (meta.usn_journal_entry == 0) return std::nullopt;
+    const auto stream = stream_summary(*context_, meta.usn_journal_entry, "$J");
+    if (!stream) return std::nullopt;
+
+    std::vector<uint8_t> bytes = read_data_portion(*context_, meta.j_usnjrnl, offset, USN_MAX_RECORD);
+    UsnRecordHead head{};
+    if (!StructReader::from_bytes(head, bytes) || head.length < sizeof(UsnRecordHead)) return std::nullopt;
+    bytes.resize(std::min<size_t>(bytes.size(), head.length));
+
+    AttributeDetail detail;
+    detail.summary = *stream;
+    detail.total_size = meta.j_usnjrnl.logical_size;
+    detail.fields = usn_record_fields(bytes, offset);
     detail.structured = !detail.fields.empty();
     return detail;
 }

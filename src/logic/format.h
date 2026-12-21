@@ -30,5 +30,7 @@ std::string datetime_str(int64_t unix_seconds);
 using FlagNames = std::vector<std::pair<uint64_t, const char*>>;
 // "0x00000006 (Hidden, System)"; `width` is the number of hex digits
 std::string flags_str(uint64_t flags, int width, const FlagNames& names);
+// "Hidden, System" (empty if no known bit is set)
+std::string flag_names(uint64_t flags, const FlagNames& names);
 
 } // namespace logic::text

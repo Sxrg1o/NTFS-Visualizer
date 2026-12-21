@@ -405,6 +405,38 @@ constexpr uint8_t ACE_MANDATORY_LABEL = 0x11;
 constexpr uint8_t ACE_RESOURCE_ATTRIBUTE = 0x12;
 constexpr uint8_t ACE_SCOPED_POLICY = 0x13;
 
+/***** UsnJrnl *****/
+
+NTFS_STRUCT_BEGIN(UsnMax) {
+    uint64_t max_size;
+    uint64_t alloc_delta;
+    uint64_t usn_journal_id;
+    uint64_t lowest_valid_usn;
+} NTFS_STRUCT_END(UsnMax)
+static_assert(sizeof(UsnMax) == 32, "UsnMax must be 32 bytes");
+
+NTFS_STRUCT_BEGIN(UsnRecordHead) {
+    uint32_t length;
+    uint16_t major_version;
+    uint16_t minor_version;
+    uint8_t file_ref[6];
+    uint16_t file_seq;
+    uint8_t parent_ref[6];
+    uint16_t parent_seq;
+    uint64_t usn;               // Offset of record in $J
+    uint64_t timestamp;
+    uint32_t reason;
+    uint32_t source_info;
+    uint32_t security_id;
+    uint32_t file_attributes;
+    uint16_t name_length;
+    uint16_t name_offset;
+} NTFS_STRUCT_END(UsnRecordHead)
+static_assert(sizeof(UsnRecordHead) == 60, "UsnRecordHead must be 60 bytes");
+
+constexpr uint64_t USN_PAGE_SIZE = 4096;    // A record never crosses a page
+constexpr uint64_t USN_MAX_RECORD = 576;    // Header + 255 UTF-16 characters, aligned to 8
+
 /**** Complete data structures for NTFS ****/
 
 struct MFTAttr {
@@ -501,6 +533,11 @@ struct SecurityDescriptor {
     std::optional<Sid> owner, group;
     std::optional<std::vector<Ace>> sacl, dacl;
 };
+struct UsnRecord {
+    UsnRecordHead head{};
+    std::string name;
+    uint64_t offset = 0;
+};
 
 struct NTFSImage {
     BootSector boot_sector_info{};
@@ -519,6 +556,9 @@ struct NTFSImage {
     DataAttr volume_bitmap;         // $Bitmap:$DATA (allocated clusters)
     std::unordered_map<uint32_t, SDSEntryHead> security_tree;
     DataAttr security_descriptors;  // $Secure:$DATA:$SDS (all security descriptors)
+    uint64_t usn_journal_entry = 0; // MFT entry of $Extend/$UsnJrnl (0: no journal)
+    DataAttr j_usnjrnl;             // $Extend:$DATA:$J (entries)
+    UsnMax usn_max{};               // $Extend:$DATA:$Max
     std::vector<DataRun> bad_cluster_runs; // $BadClus:$Bad non-sparse runs
 };
 

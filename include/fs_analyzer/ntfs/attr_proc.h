@@ -27,6 +27,8 @@ struct AttrListItem {
 uint64_t read_var_length_unsigned(const uint8_t*, uint8_t);
 int64_t read_var_length_signed(const uint8_t*, uint8_t);
 std::vector<DataRun> decode_runlist(const uint8_t* data, size_t size, uint64_t vcn_start);
+// First byte at or after `offset` that is not in a sparse run (logical_size if there is none)
+uint64_t next_allocated_offset(const DataAttr&, uint64_t offset, uint64_t cluster_size);
 
 MFTAttr* find_attribute(MFTEntry&, uint32_t type);                       // First of a type
 MFTAttr* find_attribute(MFTEntry&, uint32_t type, uint16_t attr_id);     // Exact type + id
@@ -48,6 +50,9 @@ bool ace_has_mask_and_sid(uint8_t type);
 std::optional<SecurityDescriptor> parse_security_descriptor(const std::vector<uint8_t>&, size_t);
 // Get bytes from entry
 std::optional<SecurityDescriptor> get_security_descriptor(FileSystemContext&, MFTEntry&);
+
+// Records of $J that start in [offset, offset + size). `offset` must be at the start of a USN page
+std::vector<UsnRecord> get_usnjrnl_entries(FileSystemContext&, uint64_t offset, uint64_t size);
 
 std::string get_file_name(FileSystemContext&, MFTEntry&);
 std::string get_file_name(FileSystemContext&, const std::vector<LocatedAttr>&);

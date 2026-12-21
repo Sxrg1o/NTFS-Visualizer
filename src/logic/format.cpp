@@ -69,11 +69,16 @@ std::string datetime_str(int64_t unix_seconds) {
     return buf;
 }
 
-std::string flags_str(uint64_t flags, int width, const FlagNames& names) {
+std::string flag_names(uint64_t flags, const FlagNames& names) {
     std::string decoded;
     for (const auto& [flag, name] : names) {
         if (flags & flag) decoded += (decoded.empty() ? "" : ", ") + std::string(name);
     }
+    return decoded;
+}
+
+std::string flags_str(uint64_t flags, int width, const FlagNames& names) {
+    const std::string decoded = flag_names(flags, names);
     return hex(flags, width) + (decoded.empty() ? "" : " (" + decoded + ")");
 }
 

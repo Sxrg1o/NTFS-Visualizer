@@ -16,6 +16,7 @@ IdxRecord get_index_record(FileSystemContext&, const DataAttr& index_alloc, uint
 // Builds the full B-tree of the index called `name` ("$I30", "$SDH", ...) of an MFT entry.
 // An empty name selects the first $INDEX_ROOT of the entry.
 IdxRoot get_index(FileSystemContext&, uint64_t entry_number, const std::string& name);
+std::optional<uint64_t> find_in_index(const IdxRoot&, const std::string&);
 std::string get_file_name_from_idxentry(const std::vector<uint8_t>&);
 
 } // namespace ntfs
